@@ -20,6 +20,7 @@ better-paseo/
   server/
     font-data.ts             # 生成的 Inter 子集 woff2 字体数据，由 fonts.embedded 提供
     mark-bitmaps.ts          # 生成的所有品牌图标 PNG 位图，由 marks.bitmaps 提供
+    katex-assets.ts          # 生成的 KaTeX (代码, 样式表, woff2 字体), 由 math.katex 提供给 web 客户端
   assets/tool-marks/         # 工具行图标矢量源（MCP 服务、Shell 程序）
   scripts/build-tool-marks.mjs # 将 assets/tool-marks 栅格化为 server/mark-bitmaps.ts
   client/

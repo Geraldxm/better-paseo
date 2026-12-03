@@ -582,6 +582,10 @@ only their whole names, so `github` and `timeline` stay out.
 - Unlabelled, Markdown and plain-text code fences can open a maximized preview window. Switch
   between rendered Markdown and raw text, copy the source, and use **Wrap lines** in raw-text mode.
   The window stays separate from the compact reply.
+- Formulas written `$…$` or `\(…\)` inline and `$$…$$` or `\[…\]` as display are typeset with
+  KaTeX on web and desktop, next to the rest of the reply's Markdown. KaTeX is fetched from the
+  plugin's server the first time a formula draws; until then, and on iOS and Android, a formula
+  shows as its TeX source. Prices such as `$20 to $30`, and code, stay text. Copying keeps the source.
 - Tables have column rules, a header fill and a rounded frame; cells are a size smaller with tighter
   lines, and column widths account for tabular digits and CJK width.
 - Every table has a copy control at its top-left corner. On web and desktop, hovering it (or a

@@ -26,6 +26,7 @@ for. Upstream states are as of the same date.
 | Group several calls into one "Read 12 files" row. Paseo folds runs of calls under its Summary tool-call display, but skips plugin rows. | Rows stay one per call. | [Discussion #7687](https://github.com/getpaseo/paseo/discussions/7687), open |
 | Scroll a 5,000-line block quickly (about 30 s to open on a development-build simulator). | Long output folds to 12 lines and renders in batches. | no host API |
 | Show token figures for turns from before the plugin was installed. Paseo keeps usage only on live events. | The plugin's server records every turn's start, end, error and usage from the moment it runs, so turns since then show figures on any client. | [#7000](https://github.com/getpaseo/paseo/pull/7000) (turn timing), open |
+| Typeset formulas on iOS and Android. A plugin cannot bundle a native math engine, and the client bundle cannot carry KaTeX for Hermes. | Web and desktop typeset `$…$`, `$$…$$`, `\(…\)` and `\[…\]` with KaTeX, fetched from the plugin server the first time a formula draws; iOS and Android show the TeX source with its delimiters. | [#10571](https://github.com/getpaseo/paseo/pull/10571), open |
 | Leave the timeline usable behind the details panel on iOS and Android. A plugin overlay there is a full-screen modal. | The floating and side panels close on a tap outside; on web they are not modal. | nothing filed |
 
 ## On the Tasks board

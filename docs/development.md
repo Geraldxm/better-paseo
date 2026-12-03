@@ -18,6 +18,7 @@ better-paseo/
   server/
     font-data.ts             # GENERATED subset woff2 faces (Inter), served by fonts.embedded
     mark-bitmaps.ts          # GENERATED PNG rasters of every brand mark, served by marks.bitmaps
+    katex-assets.ts          # GENERATED KaTeX (code, stylesheet, woff2 faces), served by math.katex to web clients
   assets/tool-marks/         # Line sources of the tool-row marks (MCP services, shell programs)
   scripts/build-tool-marks.mjs # Rasterises assets/tool-marks into server/mark-bitmaps.ts
   client/
