@@ -202,17 +202,57 @@ function openFormulaStart(line: string): number {
   return -1;
 }
 
-// Quote and list markers a formula line may sit behind (`> $$`, `- \[`).
-const CONTAINER = String.raw`(?:[ \t]*(?:>[ \t]?|(?:[-*+]|\d{1,9}[.)])[ \t]+))*`;
-// A line that starts a block formula, or a lone `$` or `\` that may become one.
-const FORMULA_LINE_RE = new RegExp(`^(${CONTAINER}) {0,3}(?:\\$\\$|\\\\\\[)`);
-const LONE_FORMULA_RE = new RegExp(`^(${CONTAINER})[ \\t]*[$\\\\][ \\t]*$`);
-const OPENER_RE = new RegExp(`(?:^|\\n)${CONTAINER} {0,3}(?:\\$\\$|\\\\\\[)`);
+function isBlank(ch: string | undefined): boolean {
+  return ch === " " || ch === "\t";
+}
+
+/**
+ * How many characters of `line` are quote and list markers a formula line may
+ * sit behind (`> $$`, `- \[`, `1. > $`): one pass, forward. (A regular
+ * expression repeating optional blanks around optional markers backtracks
+ * exponentially on a line such as `-    -    -    x`.)
+ */
+export function containerPrefix(line: string): number {
+  let taken = 0;
+  for (;;) {
+    let at = taken;
+    while (isBlank(line[at])) at++;
+    const ch = line[at];
+    if (ch === ">") {
+      at++;
+      if (isBlank(line[at])) at++;
+    } else if (ch === "-" || ch === "*" || ch === "+") {
+      if (!isBlank(line[at + 1])) return taken;
+      at++;
+      while (isBlank(line[at])) at++;
+    } else {
+      let digits = 0;
+      while (digits < 9 && line.charCodeAt(at + digits) >= 48 && line.charCodeAt(at + digits) <= 57) digits++;
+      const end = line[at + digits];
+      if (digits === 0 || (end !== "." && end !== ")") || !isBlank(line[at + digits + 1])) return taken;
+      at += digits + 1;
+      while (isBlank(line[at])) at++;
+    }
+    taken = at;
+  }
+}
+
+// After the markers: a line that starts a block formula, or a lone `$` or `\` that may become one.
+const FORMULA_START_RE = /^ {0,3}(?:\$\$|\\\[)/;
+const LONE_FORMULA_RE = /^[ \t]*[$\\][ \t]*$/;
+
+/** The markers in front of a formula line that is held back, or -1 if the line is not one. */
+function heldFormulaLine(line: string): number {
+  const prefix = containerPrefix(line);
+  const rest = line.slice(prefix);
+  return FORMULA_START_RE.test(rest) || LONE_FORMULA_RE.test(rest) ? prefix : -1;
+}
 
 /** A block formula that has not closed, at the top level or in a quote or list. */
 function openFormula(raw: string): boolean {
   if (unclosedMathBlock(raw)) return true;
-  if (!OPENER_RE.test(raw)) return false;
+  if (!raw.includes("$$") && !raw.includes("\\[")) return false;
+  if (!raw.split("\n").some((line) => FORMULA_START_RE.test(line.slice(containerPrefix(line))))) return false;
   return (raw.match(/\$\$/g) ?? []).length % 2 === 1 || raw.lastIndexOf("\\[") > raw.lastIndexOf("\\]");
 }
 
@@ -249,8 +289,8 @@ export function repairTail(raw: string): string {
   // `\`. A quote or list marker in front stays.
   const start = lastLineStart(raw);
   const line = raw.slice(start);
-  const held = FORMULA_LINE_RE.exec(line) ?? LONE_FORMULA_RE.exec(line);
-  if (held && !isWithinCodeBlock(raw, start)) return raw.slice(0, start + (held[1] ?? "").length);
+  const held = heldFormulaLine(line);
+  if (held >= 0 && !isWithinCodeBlock(raw, start)) return raw.slice(0, start + held);
   if (openFormula(raw)) return raw.replace(/[ \t]+$/, "");
   return remend(raw, OPTIONS);
 }
