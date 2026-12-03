@@ -41,6 +41,34 @@ function isDigit(code: number): boolean {
   return code >= 48 && code <= 57;
 }
 
+/**
+ * What earlier scans of one string learnt, so a line of prices or a run of
+ * unclosed `\(` is read once, not once per opener:
+ * - a single-dollar opener in `[dollarFrom, dollarStop)` has no closer (one
+ *   before it found none up to `dollarStop`, the end of its line or a backtick;
+ *   a closer is valid or not whatever opened before it);
+ * - `noClose[close]`: no `close` at or after that index.
+ */
+export interface ScanMemo {
+  src: string;
+  dollarFrom: number;
+  dollarStop: number;
+  noClose: Record<string, number>;
+}
+
+export function createScanMemo(): ScanMemo {
+  return { src: "", dollarFrom: 0, dollarStop: 0, noClose: {} };
+}
+
+function memoFor(memo: ScanMemo | undefined, src: string): ScanMemo | undefined {
+  if (memo && memo.src !== src) {
+    memo.src = src;
+    memo.dollarFrom = memo.dollarStop = 0;
+    memo.noClose = {};
+  }
+  return memo;
+}
+
 /** Index of `close` at or after `from`, skipping backslash escapes, or -1. */
 function findCloser(src: string, from: number, close: string): number {
   const first = close.charCodeAt(0);
@@ -53,11 +81,12 @@ function findCloser(src: string, from: number, close: string): number {
   return -1;
 }
 
-/** Index of the `$` closing a single-dollar formula opened at `at`, or -1. */
+/** Index of the `$` closing a single-dollar formula opened at `at`, or `-1 - stop`. */
 function findDollarCloser(src: string, at: number): number {
-  for (let index = at + 1; index < src.length; index++) {
+  let index = at + 1;
+  for (; index < src.length; index++) {
     const code = src.charCodeAt(index);
-    if (code === 10 || code === 96) return -1; // a line break or a backtick
+    if (code === 10 || code === 96) return -1 - index; // a line break or a backtick
     if (code === BACKSLASH) { index++; continue; }
     if (code !== DOLLAR) continue;
     // `$$` closes display math, not inline math.
@@ -66,13 +95,18 @@ function findDollarCloser(src: string, at: number): number {
     if (isDigit(src.charCodeAt(index + 1))) continue;
     return index;
   }
-  return -1;
+  return -1 - index;
 }
 
-function delimited(src: string, at: number, open: string, close: string, display: boolean): InlineMathMatch | null {
+function delimited(src: string, at: number, open: string, close: string, display: boolean, memo?: ScanMemo): InlineMathMatch | null {
   const start = at + open.length;
+  const none = memo?.noClose[close];
+  if (none !== undefined && start >= none) return null;
   const end = findCloser(src, start, close);
-  if (end < 0) return null;
+  if (end < 0) {
+    if (memo) memo.noClose[close] = start;
+    return null;
+  }
   const text = src.slice(start, end).trim();
   if (text === "") return null;
   return { length: end + close.length - at, text, display };
@@ -83,20 +117,25 @@ function delimited(src: string, at: number, open: string, close: string, display
  * reported as `"$$"`: the caller keeps both dollars as text, so the second is
  * not tried again as a single-dollar opener.
  */
-export function scanInlineMath(src: string, at = 0): InlineMathMatch | "$$" | null {
+export function scanInlineMath(src: string, at = 0, scanMemo?: ScanMemo): InlineMathMatch | "$$" | null {
+  const memo = memoFor(scanMemo, src);
   const code = src.charCodeAt(at);
   if (code === DOLLAR) {
-    if (src.charCodeAt(at + 1) === DOLLAR) return delimited(src, at, "$$", "$$", true) ?? "$$";
+    if (src.charCodeAt(at + 1) === DOLLAR) return delimited(src, at, "$$", "$$", true, memo) ?? "$$";
     const next = src.charCodeAt(at + 1);
     if (Number.isNaN(next) || isSpace(next)) return null;
+    if (memo && at > memo.dollarFrom && at < memo.dollarStop) return null;
     const end = findDollarCloser(src, at);
-    if (end < 0) return null;
+    if (end < 0) {
+      if (memo) { memo.dollarFrom = at; memo.dollarStop = -1 - end; }
+      return null;
+    }
     return { length: end + 1 - at, text: src.slice(at + 1, end).trim(), display: false };
   }
   if (code === BACKSLASH) {
     const next = src.charCodeAt(at + 1);
-    if (next === 40) return delimited(src, at, "\\(", "\\)", false); // "("
-    if (next === 91) return delimited(src, at, "\\[", "\\]", true); // "["
+    if (next === 40) return delimited(src, at, "\\(", "\\)", false, memo); // "("
+    if (next === 91) return delimited(src, at, "\\[", "\\]", true, memo); // "["
   }
   return null;
 }
@@ -129,6 +168,7 @@ export function inlineMathStart(src: string): number | undefined {
  */
 export function maskInlineMath(masked: string, raw = masked): string {
   if (raw.length !== masked.length) raw = masked;
+  const memo = createScanMemo();
   let out = "";
   let copied = 0;
   for (let index = 0; index < raw.length; index++) {
@@ -137,7 +177,7 @@ export function maskInlineMath(masked: string, raw = masked): string {
     // Inside a code span or link marked masked, nothing opens; an escape's `+` is fine.
     const seen = masked.charCodeAt(index);
     if (seen !== code && seen !== 43) continue;
-    const match = scanInlineMath(raw, index);
+    const match = scanInlineMath(raw, index, memo);
     if (match === "$$") { index++; continue; }
     if (match === null) {
       // A backslash escapes the next character.

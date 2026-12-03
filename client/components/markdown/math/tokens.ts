@@ -16,7 +16,7 @@
  * ordinary Markdown.
  */
 import type { MarkedOptions, Token, TokenizerThis } from "../../../vendor/marked";
-import { maskInlineMath, scanInlineMath } from "./scan";
+import { createScanMemo, maskInlineMath, scanInlineMath, type ScanMemo } from "./scan";
 
 /** marked's `startInline` for formulas: `scan.ts`. */
 export { inlineMathStart } from "./scan";
@@ -93,8 +93,17 @@ export function mathBlockStart(this: TokenizerThis | undefined, src: string): nu
 }
 
 /** Inline tokenizer: a formula inside a run of text. */
-export function inlineMathTokenizer(src: string): Token | undefined {
-  const match = scanInlineMath(src, 0);
+export function inlineMathTokenizer(this: { lexer?: SourceHolder } | undefined, src: string): Token | undefined {
+  // Scanned in the whole run, with the lexer's memo, so each opener of a line
+  // of prices does not read the rest of the line again (`ScanMemo`).
+  const lexer = this?.lexer;
+  const run = lexer?.bcInlineSource;
+  const at = run === undefined ? -1 : run.length - src.length;
+  // marked hands each tokenizer the rest of the run: a suffix of it.
+  const suffix = at >= 0 && run!.charCodeAt(at) === src.charCodeAt(0) && run!.charCodeAt(run!.length - 1) === src.charCodeAt(src.length - 1);
+  const match = suffix
+    ? scanInlineMath(run!, at, lexer!.bcScanMemo ??= createScanMemo())
+    : scanInlineMath(src, 0);
   if (match === null) return undefined;
   // A `$$` with no partner: both dollars stay text.
   if (match === "$$") return { type: "text", raw: "$$", text: "$$" } as Token;
@@ -102,8 +111,8 @@ export function inlineMathTokenizer(src: string): Token | undefined {
   return token as unknown as Token;
 }
 
-/** The run of inline Markdown a lexer is reading, as written. */
-type SourceHolder = { bcInlineSource?: string };
+/** The run of inline Markdown a lexer is reading, as written, and what scans of it learnt. */
+type SourceHolder = { bcInlineSource?: string; bcScanMemo?: ScanMemo };
 
 /**
  * Makes every lexer remember the run of inline Markdown it is reading, for
@@ -125,6 +134,33 @@ export function trackInlineSource(lexer: { prototype: object }): void {
     }
   };
   proto.bcTracked = true;
+}
+
+type StartFinder = (src: string) => number | undefined;
+type StartMemo = { run: string; from: number; index: number };
+
+/**
+ * A `startInline` function that searches each run once. marked calls it with
+ * what is left of the run after every token; a finder that searches to the
+ * end (`indexOf`) then reads a long line once per token, and formulas cut a
+ * line of prices into one token per dollar. The first match a search from
+ * `from` found (or none) is the first match from any later point up to it.
+ */
+export function searchedOnce(find: StartFinder) {
+  const memos = new WeakMap<object, StartMemo>();
+  return function start(this: { lexer?: SourceHolder } | undefined, src: string): number | undefined {
+    const lexer = this?.lexer;
+    const run = lexer?.bcInlineSource;
+    if (!lexer || run === undefined || src.length > run.length) return find(src);
+    const offset = run.length - src.length;
+    const memo = memos.get(lexer);
+    if (memo && memo.run === run && offset >= memo.from && (memo.index < 0 || memo.index >= offset)) {
+      return memo.index < 0 ? undefined : memo.index - offset;
+    }
+    const found = find(src);
+    memos.set(lexer, { run, from: offset, index: found === undefined ? -1 : offset + found });
+    return found;
+  };
 }
 
 /** marked's hook: the inside of a formula takes no part in `*` / `_` pairing. */

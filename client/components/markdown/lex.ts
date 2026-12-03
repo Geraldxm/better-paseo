@@ -10,10 +10,14 @@ import { Lexer, type MarkedOptions, type Token, type TokenizerThis } from "../..
 import { perfCount, perfOn } from "../../debug/perf";
 import { insightStart, insightTokenizer } from "./insight";
 import { codexBlockStart, codexBlockTokenizer, codexInlineStart, codexInlineTokenizer } from "./codex";
-import { inlineMathStart, inlineMathTokenizer, mathBlockStart, mathBlockTokenizer, mathHooks, trackInlineSource } from "./math/tokens";
+import { inlineMathStart, inlineMathTokenizer, mathBlockStart, mathBlockTokenizer, mathHooks, searchedOnce, trackInlineSource } from "./math/tokens";
 
 // Formula masking for emphasis reads each run as written (`math/tokens.ts`).
 trackInlineSource(Lexer);
+
+// Formulas cut a run into more tokens; a start finder that searches to the end
+// of the run must not read it again after each one.
+const codexStart = searchedOnce(codexInlineStart);
 
 /** Block formulas (`$$`, `\[`) and inline ones: `math/tokens.ts`. */
 export type { InlineMathToken, MathToken } from "./math/tokens";
@@ -54,7 +58,7 @@ export const LEXER_OPTIONS: MarkedOptions = {
     block: [mathBlockTokenizer as never, insightTokenizer, codexBlockTokenizer as never],
     inline: [bareUrlTokenizer as never, inlineMathTokenizer as never, codexInlineTokenizer as never],
     startBlock: [mathBlockStart as never, insightStart, codexBlockStart],
-    startInline: [inlineMathStart, codexInlineStart],
+    startInline: [inlineMathStart, codexStart as never],
   },
 };
 

@@ -229,11 +229,32 @@ describe("formula tokens", () => {
 });
 
 describe("formula lexing cost", () => {
-  it("lexes a long line of prices in bounded time", () => {
-    const prices = Array.from({ length: 400 }, (_, index) => `$${index + 1}`).join(" ");
-    const started = performance.now();
-    expect(found(prices)).toEqual([]);
-    expect(performance.now() - started).toBeLessThan(200);
+  /** Best of three lexes of a fresh line of `count` prices, none a formula, in ms. */
+  function priceLine(count: number, salt: string): number {
+    let best = Infinity;
+    for (let run = 0; run < 3; run++) {
+      const prices = Array.from({ length: count }, (_, index) => `$${index + 1}`).join(" ") + ` ${salt}${run}`;
+      const started = performance.now();
+      expect(found(prices)).toEqual([]);
+      best = Math.min(best, performance.now() - started);
+    }
+    return best;
+  }
+
+  it("grows about linearly with a line of prices, not with its square", () => {
+    priceLine(1000, "warm");
+    // Large enough that timer noise on a loaded machine stays small next to them.
+    const small = priceLine(4000, "a");
+    const large = priceLine(16000, "b");
+    // Four times the prices: about 4x for a linear scan, 16x for a quadratic one.
+    expect(large / Math.max(small, 2)).toBeLessThan(8);
+  });
+
+  it("still finds a formula after a long line of prices, and on it", () => {
+    const prices = Array.from({ length: 3000 }, (_, index) => `$${index + 1}`).join(" ");
+    expect(texOf(`$x^2$ then ${prices}`)).toEqual(["x^2"]);
+    expect(texOf(`${prices}\nthen $y$`)).toEqual(["y"]);
+    expect(texOf(`*${prices} \\(a*b\\) end*`)).toEqual(["a*b"]);
   });
 });
 
