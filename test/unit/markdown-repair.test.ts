@@ -92,6 +92,7 @@ describe("streaming formulas", () => {
     "bracket block after a line": "Text\n\\[\nE=mc^2\n\\]\n\nAfter",
     "inline formulas": "由 $\\mathbb{E}[X]$ 与 \\(a+b\\) 得, 价格 $5.",
     "display inside a paragraph": "值 $$x^2$$ 后面接着文字\n\n下一段",
+    "display formula starting a paragraph": "Intro\n\n$$x^2$$ is followed by text\n\n$$y$$\n\nnext",
   };
   for (const [name, text] of Object.entries(FORMULAS)) {
     it(`${name}: no block changes kind while it streams`, () => {
@@ -99,12 +100,22 @@ describe("streaming formulas", () => {
     });
   }
 
-  it("is a math block from its first `$$` or `\\[`, and shows a lone `\\` only once it is more", () => {
+  it("is a math block from the end of its `$$` or `\\[` line, and shows a lone `\\` only once it is more", () => {
     const kinds = (prefix: string) => stream(prefix).pop()!.kinds;
-    expect(kinds("说明:\n\n$$")).toEqual(["paragraph", "math"]);
+    expect(kinds("说明:\n\n$$")).toEqual(["paragraph", "empty"]);
+    expect(kinds("说明:\n\n$$\n")).toEqual(["paragraph", "math"]);
     expect(kinds("说明:\n\n$$\n\\fr")).toEqual(["paragraph", "math"]);
-    expect(kinds("Then:\n\n\\[")).toEqual(["paragraph", "math"]);
+    expect(kinds("Then:\n\n\\[\n")).toEqual(["paragraph", "math"]);
     expect(repairTail("Then:\n\n\\")).toBe("Then:\n\n");
+  });
+
+  it("holds a line that starts with a formula until it is a block or a paragraph", () => {
+    expect(repairTail("Intro\n\n$$x^2$$")).toBe("Intro\n\n");
+    expect(repairTail("$$x^2$$ is")).toBe("");
+    expect(repairTail("\\[x\\] and")).toBe("");
+    expect(repairTail("$$x^2$$\n")).toBe("$$x^2$$\n");
+    expect(repairTail("$$\nx")).toBe("$$\nx");
+    expect(repairTail("```\n$$x")).toBe("```\n$$x");
   });
 
   it("holds an inline formula being written from its opener, but never a price", () => {

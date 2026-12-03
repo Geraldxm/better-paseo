@@ -18,6 +18,7 @@
  * | `[label]` at the very end, not yet followed by `(` | its label, like the rest of a link in text-only mode |
  * | a lone `\` (the start of `\[`) | held back with the other lone markers |
  * | a block formula that has not closed (`$$`, `\[`) | drawn as written: it is TeX |
+ * | a last line that starts with `$$` or `\[` (`$$`, `$$x^2$$ is`) | held back until the line ends: only then is it a block formula or a paragraph |
  * | on the last line, an unclosed `\(` or `\[`, or a `$` followed by a backslash (`$\frac{a`) | the line from the opener on is held back, so the formula draws once, typeset, instead of as source first |
  *
  * KaTeX completion is off (plan D6: `$$ … $$` is a math block of its own, and
@@ -201,6 +202,8 @@ function openFormulaStart(line: string): number {
   return -1;
 }
 
+const FORMULA_LINE_RE = /^ {0,3}(?:\$\$|\\\[)/;
+
 const holdOpenFormula: RemendHandler = {
   name: "bc-hold-open-formula",
   // First: remend's link handling would take the `[` of `\[` for a link's.
@@ -228,6 +231,11 @@ const OPTIONS = {
  * written (remend would complete a `_` or drop the `[` of `\[`).
  */
 export function repairTail(raw: string): string {
+  // A line that starts with `$$` or `\[` is a block formula if the line ends
+  // with the opener or the closer, and a paragraph if text follows the closer:
+  // it is held until the line ends and it is known which.
+  const start = lastLineStart(raw);
+  if (FORMULA_LINE_RE.test(raw.slice(start)) && !isWithinCodeBlock(raw, start)) return raw.slice(0, start);
   if (unclosedMathBlock(raw)) {
     // Half a closer (`$`, `\`) on its own line is held back, as before the formula closes.
     const text = raw.replace(/[ \t]+$/, "");
