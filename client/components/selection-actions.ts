@@ -32,6 +32,7 @@ import { SYNCED_LOADER_FRAMES } from "../ui/synced-loader";
 import { readMark, requestMark, subscribeMarks } from "./marks";
 import { renderMarkdownDom } from "./markdown/render/dom";
 import { edgeShadow, edgeTone } from "../ui/edge";
+import { selectionText } from "./markdown/math/copy";
 
 /**
  * A floating Copy / Add to chat bar for highlighted callout text.
@@ -230,7 +231,7 @@ function readSelection(): Snapshot | null {
   const focus = elementOf(selection.focusNode)?.closest(SURFACE_SELECTOR);
   let range = selection.getRangeAt(0);
   if (!anchor && !focus) return null;
-  const text = selection.toString().trim();
+  const text = selectionText(selection).trim();
   if (!text) return null;
   const spansSurfaces = anchor && focus && anchor !== focus;
   const anchorBlock = elementOf(selection.anchorNode)?.closest(BLOCK_SELECTOR);

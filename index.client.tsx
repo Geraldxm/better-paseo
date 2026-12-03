@@ -25,6 +25,7 @@ import { markBitmapsRpc } from "./shared/mark-rpc";
 import { setMarkLoader } from "./client/components/marks";
 import { mathKatexRpc } from "./shared/math-rpc";
 import { removeMathStyle, setMathLoader } from "./client/components/markdown/math/runtime";
+import { installMathCopy } from "./client/components/markdown/math/copy";
 import { contributeTasks } from "./client/tasks/contribute";
 import {
   LiveToolCallRenderer,
@@ -72,6 +73,8 @@ export default function contribute(client: PluginClientContext) {
   setMarkLoader((ids) => client.rpc(markBitmapsRpc, { ids }).then((result) => result.bitmaps));
   // KaTeX is read from the daemon by a web client the first time a formula draws.
   setMathLoader(() => client.rpc(mathKatexRpc, {}));
+  // Copying a selection with typeset formulas copies their source.
+  const removeMathCopy = installMathCopy();
   // Paseo's Ctrl+F cannot reveal rows this plugin draws; this bar can.
   const removeChatFind = followChat(installChatFind);
   // A clicked row, chip or button keeps no focus ring; Tab focus does.
@@ -339,6 +342,7 @@ export default function contribute(client: PluginClientContext) {
     setMarkLoader(null);
     setMathLoader(null);
     removeMathStyle();
+    removeMathCopy();
     removeFocusRing();
     removeChatFind();
     removeNotificationTransformer();

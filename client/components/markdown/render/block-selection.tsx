@@ -65,7 +65,8 @@ export function blockSelectionText(blocks: readonly Token[], literalCodex = fals
         return [table.header, ...table.rows].map((row) => row.map((cell) => inlineText(cell.tokens, literalCodex)).join("\t")).join("\n");
       }
       case "html": return block.raw.replace(/\n+$/, "");
-      case "math": return String((block as Tokens.Generic).text ?? "");
+      // The source as written, delimiters included, so a paste is a formula again.
+      case "math": return String((block as Tokens.Generic).raw ?? "").replace(/\s+$/, "");
       default: return "";
     }
   }).filter(Boolean).join("\n\n");
