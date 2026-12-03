@@ -16,17 +16,22 @@
  * | a table header and half a delimiter row (`\|--`) | the delimiter is completed to the header's width |
  * | an emphasis or code marker with nothing after it (`text **`) | the marker is held back |
  * | `[label]` at the very end, not yet followed by `(` | its label, like the rest of a link in text-only mode |
+ * | a lone `\` (the start of `\[`) | held back with the other lone markers |
+ * | a block formula that has not closed (`$$`, `\[`) | drawn as written: it is TeX |
+ * | on the last line, an unclosed `\(` or `\[`, or a `$` followed by a backslash (`$\frac{a`) | the line from the opener on is held back, so the formula draws once, typeset, instead of as source first |
  *
  * KaTeX completion is off (plan D6: `$$ … $$` is a math block of its own, and
  * a single `$` is usually money), and so are `singleTilde` and
  * `comparisonOperators`, which would rewrite what the author wrote.
  */
 import remend, { isWithinCodeBlock, type RemendHandler } from "remend";
+import { scanInlineMath } from "./math/scan";
+import { unclosedMathBlock } from "./math/tokens";
 
 // Digits alone are held too: `1` is a paragraph, `1.` an empty item and `1. x`
 // a list, so a reveal that jumps from `1` past the held `1.` would draw a
 // paragraph turning into a list.
-const LONE_MARKER_RE = /^[ \t]*(?:[-*+_$|]|[-*_]{2}|\d{1,9}[.)]?|#{1,6}|`{1,2}|~{1,2})[ \t]*$/;
+const LONE_MARKER_RE = /^[ \t]*(?:[-*+_$|\\]|[-*_]{2}|\d{1,9}[.)]?|#{1,6}|`{1,2}|~{1,2})[ \t]*$/;
 const ROW_RE = /^ {0,3}\|/;
 const DELIMITER_RE = /^ {0,3}\|?[ \t]*:?-*:?[ \t]*(?:\|[ \t]*:?-*:?[ \t]*)*\|?[ \t]*$/;
 const DELIMITER_CELL_RE = /^:?-+:?$/;
@@ -179,16 +184,71 @@ const holdPartialFenceClose: RemendHandler = {
   },
 };
 
+/**
+ * The opener of an inline formula still being written on the last line:
+ * `\(` or `\[` without its closer, or a `$` right before a backslash (never a price).
+ * A bare `$x` is left alone: it is usually money. Openers inside a code span
+ * do not count.
+ */
+function openFormulaStart(line: string): number {
+  let inCode = 0;
+  for (let index = 0; index < line.length; index++) {
+    const ch = line[index];
+    if (ch === "`") {
+      let run = 1;
+      while (line[index + run] === "`") run++;
+      inCode = inCode === 0 ? run : inCode === run ? 0 : inCode;
+      index += run - 1;
+      continue;
+    }
+    if (inCode !== 0) continue;
+    if (ch === "\\") {
+      if ((line[index + 1] === "(" || line[index + 1] === "[") && scanInlineMath(line, index) === null) return index;
+      index++;
+      continue;
+    }
+    if (ch === "$" && line[index + 1] === "\\" && scanInlineMath(line, index) === null) return index;
+    if (ch === "$") {
+      const match = scanInlineMath(line, index);
+      if (match !== null && match !== "$$") index += match.length - 1;
+      else if (match === "$$") index++;
+    }
+  }
+  return -1;
+}
+
+const holdOpenFormula: RemendHandler = {
+  name: "bc-hold-open-formula",
+  // First: remend's link handling would take the `[` of `\[` for a link's.
+  priority: -3,
+  handle(text) {
+    if (unclosedMathBlock(text) || isWithinCodeBlock(text, text.length)) return text;
+    const start = lastLineStart(text);
+    const opener = openFormulaStart(text.slice(start));
+    return opener < 0 ? text : text.slice(0, start + opener);
+  },
+};
+
 const OPTIONS = {
   katex: false,
   inlineKatex: false,
   linkMode: "text-only" as const,
   singleTilde: false,
   comparisonOperators: false,
-  handlers: [holdPartialFenceClose, holdLoneMarker, tableHeader, holdDanglingSyntax],
+  handlers: [holdPartialFenceClose, holdLoneMarker, tableHeader, holdDanglingSyntax, holdOpenFormula],
 };
 
-/** The tail block as it should be drawn while it is still being written. */
+/**
+ * The tail block as it should be drawn while it is still being written. A
+ * block formula that has not closed is TeX, not Markdown: it is drawn as
+ * written (remend would complete a `_` or drop the `[` of `\[`).
+ */
 export function repairTail(raw: string): string {
+  if (unclosedMathBlock(raw)) {
+    // Half a closer (`$`, `\`) on its own line is held back, as before the formula closes.
+    const text = raw.replace(/[ \t]+$/, "");
+    const start = lastLineStart(text);
+    return start > 0 && /^[ \t]*[$\\][ \t]*$/.test(text.slice(start)) ? text.slice(0, start) : text;
+  }
   return remend(raw, OPTIONS);
 }

@@ -52,8 +52,27 @@ describe("splitBlocks", () => {
 
   it("keeps a math block whole, open or closed", () => {
     expect(splitBlocks("x\n\n$$\na\n\nb\n$$\n\ny")).toEqual(["x\n\n", "$$\na\n\nb\n$$\n\n", "y"]);
-    expect(splitBlocks("x\n\n$$\na\n\nb")).toEqual(["x\n\n", "$$\na\n\nb"]);
+    expect(splitBlocks("x\n\n\\[\na\n\nb\n\\]\n\ny")).toEqual(["x\n\n", "\\[\na\n\nb\n\\]\n\n", "y"]);
+    // While the reply streams, an unclosed formula holds the rest of it.
+    expect(splitBlocks("x\n\n$$\na\n\nb", undefined, true, true)).toEqual(["x\n\n", "$$\na\n\nb"]);
+    expect(splitBlocks("x\n\n\\[\na\n\nb", undefined, true, true)).toEqual(["x\n\n", "\\[\na\n\nb"]);
     // A `$$` inside prose does not swallow what follows.
     expect(splitBlocks("echo `$$` pid\n\nnext")).toEqual(["echo `$$` pid\n\n", "next"]);
+  });
+
+  it("never lets a finished reply's unclosed formula swallow what follows", () => {
+    expect(splitBlocks("x\n\n$$\na\n\nb")).toEqual(["x\n\n", "$$\na\n\n", "b"]);
+    expect(splitBlocks("$$\na\n\n**after**")).toEqual(["$$\na\n\n", "**after**"]);
+    const cache = createBlockCache();
+    expect(splitBlocks("$$\na\n\n**after**", cache, true, true)).toEqual(["$$\na\n\n**after**"]);
+    // The stream ends: the same text splits as a finished reply.
+    expect(splitBlocks("$$\na\n\n**after**", cache, true, false)).toEqual(["$$\na\n\n", "**after**"]);
+  });
+
+  it("does not take a display formula followed by text for an unclosed block", () => {
+    expect(splitBlocks("$$x^2$$ is the value\n\nNext para")).toEqual(["$$x^2$$ is the value\n\n", "Next para"]);
+    expect(splitBlocks("$$x^2$$ is the value\n\nNext para", undefined, true, true)).toEqual(["$$x^2$$ is the value\n\n", "Next para"]);
+    expect(splitBlocks("$$a$$ x\n\n$$\nb\n$$")).toEqual(["$$a$$ x\n\n", "$$\nb\n$$"]);
+    expect(splitBlocks("Text\n\\[\nE=mc^2\n\\]\n\nAfter")).toEqual(["Text\n", "\\[\nE=mc^2\n\\]\n\n", "After"]);
   });
 });

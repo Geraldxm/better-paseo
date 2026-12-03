@@ -1,0 +1,150 @@
+/**
+ * Where a formula starts and ends inside a run of inline Markdown. Pure
+ * functions over a string and an index: no marked, no React.
+ *
+ * The delimiters follow what agents write (GitHub's plus the LaTeX aliases):
+ * `$...$` and `\(...\)` inline, `$$...$$` and `\[...\]` as display formulas
+ * inside a paragraph. Block formulas (on lines of their own) are matched by
+ * the block tokenizer in `tokens.ts`.
+ *
+ * Rules that keep ordinary prose intact, from the math-render example plugin
+ * (`shared/math.ts`, paseo-plugin-examples, Paseo PR #6705):
+ * - an opening `$` must be followed by a non-space character;
+ * - a closing `$` may not follow a space, may not be followed by a digit and
+ *   may not be half of `$$`, so `$20 to $30` and `$5-$10` stay prices;
+ * - a single-dollar formula never crosses a line break or a backtick;
+ * - `\$` is a literal dollar, never a delimiter;
+ * - a delimiter with no closing partner is text: a formula still streaming
+ *   never swallows what follows.
+ * Code spans and fenced code never get here: marked takes them first.
+ *
+ * Hermes: no classes, no lookbehind; ASCII only.
+ */
+
+export interface InlineMathMatch {
+  /** Characters the formula takes, delimiters included. */
+  length: number;
+  /** The TeX between the delimiters, trimmed. */
+  text: string;
+  /** `$$` and `\[`: typeset in display style. */
+  display: boolean;
+}
+
+const BACKSLASH = 92; // "\\"
+const DOLLAR = 36; // "$"
+
+function isSpace(code: number): boolean {
+  return code === 32 || code === 9 || code === 10 || code === 13;
+}
+
+function isDigit(code: number): boolean {
+  return code >= 48 && code <= 57;
+}
+
+/** Index of `close` at or after `from`, skipping backslash escapes, or -1. */
+function findCloser(src: string, from: number, close: string): number {
+  const first = close.charCodeAt(0);
+  for (let index = from; index < src.length; index++) {
+    const code = src.charCodeAt(index);
+    if (code === first && src.startsWith(close, index)) return index;
+    // `\x` is one unit: an escaped dollar, or `\\` (a TeX line break), never a closer.
+    if (code === BACKSLASH) index++;
+  }
+  return -1;
+}
+
+/** Index of the `$` closing a single-dollar formula opened at `at`, or -1. */
+function findDollarCloser(src: string, at: number): number {
+  for (let index = at + 1; index < src.length; index++) {
+    const code = src.charCodeAt(index);
+    if (code === 10 || code === 96) return -1; // a line break or a backtick
+    if (code === BACKSLASH) { index++; continue; }
+    if (code !== DOLLAR) continue;
+    // `$$` closes display math, not inline math.
+    if (src.charCodeAt(index + 1) === DOLLAR) { index++; continue; }
+    if (isSpace(src.charCodeAt(index - 1))) continue;
+    if (isDigit(src.charCodeAt(index + 1))) continue;
+    return index;
+  }
+  return -1;
+}
+
+function delimited(src: string, at: number, open: string, close: string, display: boolean): InlineMathMatch | null {
+  const start = at + open.length;
+  const end = findCloser(src, start, close);
+  if (end < 0) return null;
+  const text = src.slice(start, end).trim();
+  if (text === "") return null;
+  return { length: end + close.length - at, text, display };
+}
+
+/**
+ * The formula that opens at `src[at]`, or null. A `$$` with no partner is
+ * reported as `"$$"`: the caller keeps both dollars as text, so the second is
+ * not tried again as a single-dollar opener.
+ */
+export function scanInlineMath(src: string, at = 0): InlineMathMatch | "$$" | null {
+  const code = src.charCodeAt(at);
+  if (code === DOLLAR) {
+    if (src.charCodeAt(at + 1) === DOLLAR) return delimited(src, at, "$$", "$$", true) ?? "$$";
+    const next = src.charCodeAt(at + 1);
+    if (Number.isNaN(next) || isSpace(next)) return null;
+    const end = findDollarCloser(src, at);
+    if (end < 0) return null;
+    return { length: end + 1 - at, text: src.slice(at + 1, end).trim(), display: false };
+  }
+  if (code === BACKSLASH) {
+    const next = src.charCodeAt(at + 1);
+    if (next === 40) return delimited(src, at, "\\(", "\\)", false); // "("
+    if (next === 91) return delimited(src, at, "\\[", "\\]", true); // "["
+  }
+  return null;
+}
+
+/**
+ * Where the next formula could open in `src`, for marked's `startInline`: the
+ * first `$`, `\(` or `\[`, or -1. A dollar after a backslash is skipped (it is
+ * an escape), and so is the character after any backslash.
+ */
+export function inlineMathStart(src: string): number {
+  for (let index = 0; index < src.length; index++) {
+    const code = src.charCodeAt(index);
+    if (code === DOLLAR) return index;
+    if (code === BACKSLASH) {
+      const next = src.charCodeAt(index + 1);
+      if (next === 40 || next === 91) return index;
+      index++;
+    }
+  }
+  return -1;
+}
+
+/**
+ * `src` with the inside of every formula replaced by `a`s of the same length,
+ * for marked's `emStrongMask` hook: a `*` or `_` inside a formula
+ * (`$a_1 * b_2$`) never pairs with one outside it. Code spans arrive already
+ * masked by marked.
+ */
+export function maskInlineMath(src: string): string {
+  let out = "";
+  let copied = 0;
+  for (let index = 0; index < src.length; index++) {
+    const code = src.charCodeAt(index);
+    if (code !== DOLLAR && code !== BACKSLASH) continue;
+    const match = scanInlineMath(src, index);
+    if (match === "$$") { index++; continue; }
+    if (match === null) {
+      // A backslash escapes the next character.
+      if (code === BACKSLASH) index++;
+      continue;
+    }
+    const open = code === DOLLAR ? (match.display ? 2 : 1) : 2;
+    const close = open;
+    const innerStart = index + open;
+    const innerEnd = index + match.length - close;
+    out += src.slice(copied, innerStart) + "a".repeat(Math.max(0, innerEnd - innerStart));
+    copied = innerEnd;
+    index += match.length - 1;
+  }
+  return copied === 0 ? src : out + src.slice(copied);
+}

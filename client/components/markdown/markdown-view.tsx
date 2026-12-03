@@ -85,7 +85,7 @@ interface Split {
 }
 
 function split(text: string, cache: BlockCache, streaming: boolean, codex: boolean): Split {
-  const blocks = splitBlocks(text, cache, codex);
+  const blocks = splitBlocks(text, cache, codex, streaming);
   const last = blocks[blocks.length - 1] ?? "";
   return { blocks, tail: streaming ? repairTail(last) : last };
 }

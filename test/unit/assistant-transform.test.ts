@@ -71,6 +71,8 @@ describe("long reply history rows", () => {
     const text = `Example:\n::browser-complete{title="Done"}\n\n${longReply}`;
     expect(assistantRows(text, "complete")).toHaveLength(1);
     expect(assistantRows(text, "complete")[0]!.data.text).toBe(text);
+    // A finished reply's unclosed `$$` is text, so it no longer hides the directive after it.
+    expect(assistantRows(`- > - $$\n::browser-complete{title="Done"}\n\n${longReply}`, "complete")).toHaveLength(1);
   });
   it("virtualizes long replies that only quote directives inside code fences", () => {
     const examples = [
@@ -80,7 +82,8 @@ describe("long reply history rows", () => {
       "    - ::browser-complete{title=\"Done\"} is indented code\n\n",
       "| Directive | Use |\n| --- | --- |\n::browser-complete{title=\"Done\"} | documentation example\n\n",
       "| Directive | Use |\n| --- | --- |\n::browser-complete{title=\"A | B\"}\n\n",
-      "- > - $$\n::browser-complete{title=\"Done\"}\n\n", "::browser-complete{}\n\n",
+      "- > - $$\n::browser-complete{title=\"Done\"}\n$$\n\n", "::browser-complete{}\n\n",
+      "\\[\n::browser-complete{title=\"Done\"}\n\\]\n\n",
       "Header\n:---\n::browser-complete{title=\"Done\"}\n\n",
       // A list marker or quote inside a fence is code, not the fence's end.
       "```\n- ```\n> ::browser-complete{title=\"Example\"}\n```\n\n",

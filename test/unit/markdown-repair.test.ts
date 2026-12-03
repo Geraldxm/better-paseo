@@ -33,9 +33,10 @@ function stream(text: string): Step[] {
   const steps: Step[] = [];
   for (let at = 1; at <= text.length; at++) {
     const prefix = text.slice(0, at);
-    const blocks = splitBlocks(prefix, cache);
-    const drawn = blocks.map((raw, index) => (index === blocks.length - 1 ? repairTail(raw) : raw));
-    steps.push({ prefix, drawn, kinds: drawn.map((raw) => blockKind(lexBlock(raw))) });
+    const blocks = splitBlocks(prefix, cache, true, true);
+    const last = blocks.length - 1;
+    const drawn = blocks.map((raw, index) => (index === last ? repairTail(raw) : raw));
+    steps.push({ prefix, drawn, kinds: drawn.map((raw, index) => blockKind(lexBlock(raw, index === last))) });
   }
   return steps;
 }
@@ -81,5 +82,43 @@ describe("streaming repair", () => {
   it("leaves a finished table, link and emphasis as written", () => {
     const done = "| a |\n| --- |\n| 1 |\n\n[x](https://a.b) **b** `c`";
     expect(repairTail(done)).toBe(done);
+  });
+});
+
+describe("streaming formulas", () => {
+  const FORMULAS: Record<string, string> = {
+    "dollar block": "说明:\n\n$$\n\\frac{a}{b}\n$$\n\n结束",
+    "bracket block": "Then:\n\n\\[\nx^2\n\\]\n\nDone",
+    "bracket block after a line": "Text\n\\[\nE=mc^2\n\\]\n\nAfter",
+    "inline formulas": "由 $\\mathbb{E}[X]$ 与 \\(a+b\\) 得, 价格 $5.",
+    "display inside a paragraph": "值 $$x^2$$ 后面接着文字\n\n下一段",
+  };
+  for (const [name, text] of Object.entries(FORMULAS)) {
+    it(`${name}: no block changes kind while it streams`, () => {
+      expect(flips(stream(text))).toEqual([]);
+    });
+  }
+
+  it("is a math block from its first `$$` or `\\[`, and shows a lone `\\` only once it is more", () => {
+    const kinds = (prefix: string) => stream(prefix).pop()!.kinds;
+    expect(kinds("说明:\n\n$$")).toEqual(["paragraph", "math"]);
+    expect(kinds("说明:\n\n$$\n\\fr")).toEqual(["paragraph", "math"]);
+    expect(kinds("Then:\n\n\\[")).toEqual(["paragraph", "math"]);
+    expect(repairTail("Then:\n\n\\")).toBe("Then:\n\n");
+  });
+
+  it("holds an inline formula being written from its opener, but never a price", () => {
+    expect(repairTail("由 \\(a+")).toBe("由");
+    expect(repairTail("由 $\\mathbb{E}[")).toBe("由");
+    expect(repairTail("由 $\\mathbb{E}[X]$ 得")).toBe("由 $\\mathbb{E}[X]$ 得");
+    expect(repairTail("价格 $5 到 $")).toBe("价格 $5 到 $");
+    expect(repairTail("价格 $5")).toBe("价格 $5");
+    // Only the last line: an opener left on an earlier line is text.
+    expect(repairTail("a \\(b\nc")).toBe("a \\(b\nc");
+    // Not inside code.
+    expect(repairTail("run `\\(` now")).toBe("run `\\(` now");
+    expect(repairTail("```\n\\(x")).toBe("```\n\\(x");
+    // Not inside an open block formula.
+    expect(repairTail("$$\n\\(x")).toBe("$$\n\\(x");
   });
 });

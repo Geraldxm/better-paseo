@@ -19,11 +19,14 @@
  * owns (a React ref) instead of a module singleton, so two replies streaming
  * at once never evict each other; the `$$` pairing rule merges only into an
  * unclosed math block (this engine lexes `$$ … $$` as one block token, so a
- * stray `$$` in prose must not swallow the blocks after it); no `Array.at`.
+ * stray `$$` in prose must not swallow the blocks after it), covers `\[ … \]`
+ * too, and applies only while the reply streams (a finished reply's unclosed
+ * opener is text); no `Array.at`.
  */
 import type { Token } from "../../vendor/marked";
 import { lexBlockTokens } from "./lex";
 import { directiveChanged } from "./codex";
+import { unclosedMathBlock } from "./math/tokens";
 
 // Footnote identifiers are alphanumeric, underscore or hyphen ([^1], [^note]).
 const footnoteReferencePattern = /\[\^[\w-]{1,200}\](?!:)/;
@@ -93,22 +96,13 @@ function countClosingTags(block: string, tagName: string): number {
   return matches ? matches.length : 0;
 }
 
-function countDoubleDollars(str: string): number {
-  let count = 0;
-  for (let i = 0; i < str.length - 1; i += 1) {
-    if (str[i] === "$" && str[i + 1] === "$") {
-      count += 1;
-      i += 1;
-    }
-  }
-  return count;
-}
-
 /** Per-message state. Create one with `createBlockCache` and keep it in a ref. */
 export interface BlockCache {
   input: string;
   blocks: string[];
   codex: boolean;
+  /** Split as a reply still being written (`math/tokens.ts`: unclosed formulas). */
+  stream: boolean;
   /**
    * How many leading blocks have been checked to sit at their expected offsets
    * in `input`. marked trims a few raws (a bare "- " lexes to "-\n"), so the
@@ -122,7 +116,7 @@ export interface BlockCache {
 }
 
 export function createBlockCache(): BlockCache {
-  return { input: "", blocks: [], codex: true, verifiedCount: 0, verifiedLength: 0, primed: false };
+  return { input: "", blocks: [], codex: true, stream: false, verifiedCount: 0, verifiedLength: 0, primed: false };
 }
 
 const blankLineEnding = "\n\n";
@@ -154,7 +148,7 @@ function isOutputFile(token: Token): boolean {
   return generic.type === "codex" && generic.kind === "citation" && generic.attrs?.purpose === "output";
 }
 
-function mergeTokensIntoBlocks(tokens: readonly Token[]): string[] {
+function mergeTokensIntoBlocks(tokens: readonly Token[], stream = false): string[] {
   const merged: string[] = [];
   const htmlStack: string[] = [];
   // Whether the last block holds only output files (and the blank lines between them).
@@ -205,10 +199,10 @@ function mergeTokensIntoBlocks(tokens: readonly Token[]): string[] {
     }
     outputRun = false;
 
-    // An unclosed math block owns what follows until its `$$` pair arrives.
-    if (count > 0) {
+    // While streaming, an unclosed math block owns what follows until its pair arrives.
+    if (stream && count > 0) {
       const previous = merged[count - 1] ?? "";
-      if (/^ {0,3}\$\$/.test(previous) && countDoubleDollars(previous) % 2 === 1) {
+      if (unclosedMathBlock(previous)) {
         merged[count - 1] = previous + current;
         continue;
       }
@@ -220,8 +214,8 @@ function mergeTokensIntoBlocks(tokens: readonly Token[]): string[] {
   return merged;
 }
 
-function reuse(previous: BlockCache, input: string, codex: boolean): BlockCache | null {
-  if (!previous.primed || previous.codex !== codex || input.length <= previous.input.length) return null;
+function reuse(previous: BlockCache, input: string, codex: boolean, stream: boolean): BlockCache | null {
+  if (!previous.primed || previous.codex !== codex || previous.stream !== stream || input.length <= previous.input.length) return null;
   // A slice compared with === is a bulk comparison; startsWith walks chars.
   if (input.slice(0, previous.input.length) !== previous.input) return null;
   if (linkDefinitionPattern.test(input)) return null;
@@ -264,10 +258,11 @@ function reuse(previous: BlockCache, input: string, codex: boolean): BlockCache 
   }
   if (verifiedCount !== stableCount) return null;
 
-  const tail = mergeTokensIntoBlocks(lexBlockTokens(input.slice(verifiedLength), codex)).map(copyString);
+  const tail = mergeTokensIntoBlocks(lexBlockTokens(input.slice(verifiedLength), codex, stream), stream).map(copyString);
   return {
     input,
     codex,
+    stream,
     // The same string instances for stable blocks, so memo by value is free.
     blocks: previous.blocks.slice(0, stableCount).concat(tail),
     verifiedCount,
@@ -280,27 +275,31 @@ function reuse(previous: BlockCache, input: string, codex: boolean): BlockCache 
  * The message's blocks, as raw source strings that join back into the input
  * (line endings normalised). Pass the message's own cache to reuse the stable
  * prefix of the previous call; without one, every call lexes the whole text.
+ * `stream`: the reply is still being written, so an unclosed formula holds
+ * the rest of it.
  */
-export function splitBlocks(markdown: string, cache?: BlockCache, codex = true): string[] {
-  if (cache === undefined) return splitBlockTokens(markdown, codex).blocks;
+export function splitBlocks(markdown: string, cache?: BlockCache, codex = true, stream = false): string[] {
+  if (cache === undefined) return splitBlockTokens(markdown, codex, stream).blocks;
   // Footnote references and definitions must share one tree.
   if (footnoteReferencePattern.test(markdown) || footnoteDefinitionPattern.test(markdown)) {
     return [markdown];
   }
 
   const input = markdown.includes("\r") ? markdown.replace(lineEndingPattern, "\n") : markdown;
-  if (cache.primed && cache.codex === codex && cache.input === input) return cache.blocks;
+  if (cache.primed && cache.codex === codex && cache.stream === stream && cache.input === input) return cache.blocks;
 
-  const next = reuse(cache, input, codex) ?? {
+  const next = reuse(cache, input, codex, stream) ?? {
     input,
     codex,
-    blocks: mergeTokensIntoBlocks(lexBlockTokens(input, codex)).map(copyString),
+    stream,
+    blocks: mergeTokensIntoBlocks(lexBlockTokens(input, codex, stream), stream).map(copyString),
     verifiedCount: 0,
     verifiedLength: 0,
     primed: true,
   };
   cache.input = next.input;
   cache.codex = codex;
+  cache.stream = stream;
   cache.blocks = next.blocks;
   cache.verifiedCount = next.verifiedCount;
   cache.verifiedLength = next.verifiedLength;
@@ -313,11 +312,11 @@ export function splitBlocks(markdown: string, cache?: BlockCache, codex = true):
  * for a caller that inspects them too. A reply with footnotes is one block
  * and is not lexed: its tokens are null.
  */
-export function splitBlockTokens(markdown: string, codex = true): { blocks: string[]; tokens: Token[] | null } {
+export function splitBlockTokens(markdown: string, codex = true, stream = false): { blocks: string[]; tokens: Token[] | null } {
   if (footnoteReferencePattern.test(markdown) || footnoteDefinitionPattern.test(markdown)) {
     return { blocks: [markdown], tokens: null };
   }
   const input = markdown.includes("\r") ? markdown.replace(lineEndingPattern, "\n") : markdown;
-  const tokens = lexBlockTokens(input, codex);
-  return { blocks: mergeTokensIntoBlocks(tokens), tokens };
+  const tokens = lexBlockTokens(input, codex, stream);
+  return { blocks: mergeTokensIntoBlocks(tokens, stream), tokens };
 }

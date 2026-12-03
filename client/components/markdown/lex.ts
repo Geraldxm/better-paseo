@@ -10,41 +10,10 @@ import { Lexer, type MarkedOptions, type Token, type TokenizerThis } from "../..
 import { perfCount, perfOn } from "../../debug/perf";
 import { insightStart, insightTokenizer } from "./insight";
 import { codexBlockStart, codexBlockTokenizer, codexInlineStart, codexInlineTokenizer } from "./codex";
+import { inlineMathStartIndex, inlineMathTokenizer, mathBlockStart, mathBlockTokenizer, mathHooks } from "./math/tokens";
 
-/**
- * `$$ … $$` on its own lines: TeX shown as source (plan D6, no KaTeX). An
- * unclosed run takes the rest of the input, like an unclosed fence, so a
- * formula that is still streaming is a math block from its first character.
- */
-export interface MathToken {
-  type: "math";
-  raw: string;
-  text: string;
-  closed: boolean;
-}
-
-const MATH_CLOSED_RE = /^ {0,3}\$\$([\s\S]*?)\$\$[ \t]*(?:\n+|$)/;
-const MATH_OPEN_RE = /^ {0,3}\$\$([\s\S]*)$/;
-const MATH_START_RE = /(?:^|\n) {0,3}\$\$/;
-
-function mathTokenizer(src: string): MathToken | undefined {
-  const closed = MATH_CLOSED_RE.exec(src);
-  if (closed !== null) {
-    return { type: "math", raw: closed[0], text: (closed[1] ?? "").trim(), closed: true };
-  }
-  const open = MATH_OPEN_RE.exec(src);
-  if (open !== null) {
-    return { type: "math", raw: open[0], text: (open[1] ?? "").trim(), closed: false };
-  }
-  return undefined;
-}
-
-/** Where a math block could interrupt a paragraph, so the paragraph stops there. */
-function mathStart(src: string): number | undefined {
-  const match = MATH_START_RE.exec(src);
-  if (match === null) return undefined;
-  return match[0].startsWith("\n") ? match.index + 1 : match.index;
-}
+/** Block formulas (`$$`, `\[`) and inline ones: `math/tokens.ts`. */
+export type { InlineMathToken, MathToken } from "./math/tokens";
 
 const BARE_URL_START = /^(?:(?:https?|ftp):\/\/|www\.)/i;
 
@@ -75,13 +44,14 @@ function bareUrlTokenizer(this: TokenizerThis, src: string): Token | undefined {
  */
 export const LEXER_OPTIONS: MarkedOptions = {
   gfm: true,
+  hooks: mathHooks,
   extensions: {
     renderers: {},
     childTokens: {},
-    block: [mathTokenizer as never, insightTokenizer, codexBlockTokenizer as never],
-    inline: [bareUrlTokenizer as never, codexInlineTokenizer as never],
-    startBlock: [mathStart, insightStart, codexBlockStart],
-    startInline: [codexInlineStart],
+    block: [mathBlockTokenizer as never, insightTokenizer, codexBlockTokenizer as never],
+    inline: [bareUrlTokenizer as never, inlineMathTokenizer as never, codexInlineTokenizer as never],
+    startBlock: [mathBlockStart as never, insightStart, codexBlockStart],
+    startInline: [inlineMathStartIndex, codexInlineStart],
   },
 };
 
@@ -89,16 +59,32 @@ const LITERAL_OPTIONS: MarkedOptions = {
   ...LEXER_OPTIONS,
   extensions: {
     renderers: {}, childTokens: {},
-    block: [mathTokenizer as never, insightTokenizer],
-    inline: [bareUrlTokenizer as never],
-    startBlock: [mathStart, insightStart],
-    startInline: [],
+    block: [mathBlockTokenizer as never, insightTokenizer],
+    inline: [bareUrlTokenizer as never, inlineMathTokenizer as never],
+    startBlock: [mathBlockStart as never, insightStart],
+    startInline: [inlineMathStartIndex],
   },
 };
 
-/** Block-level tokens only: what the splitter needs, without inline work. */
-export function lexBlockTokens(markdown: string, codex = true): Token[] {
-  return new Lexer(codex ? LEXER_OPTIONS : LITERAL_OPTIONS).blockTokens(markdown);
+// While a reply streams, an unclosed `$$` or `\[` holds the rest of the text
+// (`math/tokens.ts`); in a finished reply it is plain text.
+const STREAM_LEXER_OPTIONS = { ...LEXER_OPTIONS, bcMathStream: true } as MarkedOptions;
+const STREAM_LITERAL_OPTIONS = { ...LITERAL_OPTIONS, bcMathStream: true } as MarkedOptions;
+
+/** A block opener at a line start: only then does streaming change the lex. */
+const MATH_OPENER_RE = /(?:^|\n) {0,3}(?:\$\$|\\\[)/;
+
+function optionsFor(codex: boolean, stream: boolean): MarkedOptions {
+  if (stream) return codex ? STREAM_LEXER_OPTIONS : STREAM_LITERAL_OPTIONS;
+  return codex ? LEXER_OPTIONS : LITERAL_OPTIONS;
+}
+
+/**
+ * Block-level tokens only: what the splitter needs, without inline work.
+ * `stream`: the text is a reply that is still being written.
+ */
+export function lexBlockTokens(markdown: string, codex = true, stream = false): Token[] {
+  return new Lexer(optionsFor(codex, stream && MATH_OPENER_RE.test(markdown))).blockTokens(markdown);
 }
 
 const LRU_LIMIT = 500;
@@ -120,8 +106,10 @@ const tails = new Map<string, Token[]>();
  * source. `open` marks the tail of a reply that is still streaming.
  */
 export function lexBlock(raw: string, open = false, codex = true): Token[] {
-  const key = (codex ? "1" : "0") + raw;
-  const options = codex ? LEXER_OPTIONS : LITERAL_OPTIONS;
+  // Only an open tail with a block formula opener lexes differently while streaming.
+  const stream = open && MATH_OPENER_RE.test(raw);
+  const key = (codex ? "1" : "0") + (stream ? "s" : "") + raw;
+  const options = optionsFor(codex, stream);
   const hit = lru.get(key);
   if (hit !== undefined) {
     // Re-inserting moves the key to the young end of the insertion order.
@@ -161,7 +149,7 @@ export function blockKind(tokens: readonly Token[]): string {
 
 const WARM_UP_SAMPLE =
   "# a\n\nb **c** *d* ~~e~~ `f` [g](https://h.io) www.i.io\n\n- j\n  - [x] k\n\n1. l\n\n> m\n\n" +
-  "| n | o |\n| :- | -: |\n| 1 | 2 |\n\n```ts\nconst p = 1;\n```\n\n$$\nq\n$$\n";
+  "| n | o |\n| :- | -: |\n| 1 | 2 |\n\n```ts\nconst p = 1;\n```\n\n$$\nq\n$$\n\nr $s$ \\(t\\) $5\n";
 
 /**
  * Runs the lexer once over every construct, outside any render. The first

@@ -102,7 +102,7 @@ function hasBlockDirective(tokens: readonly Token[]): boolean {
 
 // A line that could open code, a math block or raw HTML, any of which can hold a directive as text.
 // Each run of the prefix has one reading (a marker takes exactly one blank), so a long one cannot backtrack.
-const CODE_OR_HTML = /^(?: {4}|\t)|^(?:[ \t>]|(?:[-*+]|\d{1,9}[.)])[ \t])*(?:`{3,}|~{3,}|<|\$\$)/;
+const CODE_OR_HTML = /^(?: {4}|\t)|^(?:[ \t>]|(?:[-*+]|\d{1,9}[.)])[ \t])*(?:`{3,}|~{3,}|<|\$\$|\\\[)/;
 // A table delimiter row, with or without pipes, or a rule: the line before or after may be a table cell.
 const TABLE_OR_RULE = /\||^[ \t]*[-:][-: \t]*$/;
 // Every block directive carries attributes; an empty one is plain text.

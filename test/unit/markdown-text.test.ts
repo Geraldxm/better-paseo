@@ -88,7 +88,12 @@ describe("text helpers", () => {
 describe("lexBlock", () => {
   it("lexes math as one block, open or closed", () => {
     expect(blockKind(lexBlock("$$\nE = mc^2\n$$\n"))).toBe("math");
-    expect(blockKind(lexBlock("$$\nE = mc^"))).toBe("math");
+    // Unclosed: a math block only while the reply streams (`open`).
+    expect(blockKind(lexBlock("$$\nE = mc^", true))).toBe("math");
+    expect(lexBlock("$$\nE = mc^", true)[0]).toMatchObject({ type: "math", closed: false });
+    expect(blockKind(lexBlock("$$\nE = mc^"))).toBe("paragraph");
+    expect(blockKind(lexBlock("\\[\nE = mc^", true))).toBe("math");
+    expect(lexBlock("\\[\na\n\\]")[0]).toMatchObject({ type: "math", text: "a", closed: true, delimiter: "\\[" });
     expect(lexBlock("$$\na\n$$")[0]).toMatchObject({ type: "math", text: "a", closed: true });
   });
 
