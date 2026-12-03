@@ -17,8 +17,8 @@
  * | an emphasis or code marker with nothing after it (`text **`) | the marker is held back |
  * | `[label]` at the very end, not yet followed by `(` | its label, like the rest of a link in text-only mode |
  * | a lone `\` (the start of `\[`) | held back with the other lone markers |
- * | a block formula that has not closed (`$$`, `\[`) | drawn as written: it is TeX |
- * | a last line that starts with `$$` or `\[` (`$$`, `$$x^2$$ is`) | held back until the line ends: only then is it a block formula or a paragraph |
+ * | a block formula that has not closed (`$$`, `\[`), also in a quote or list | drawn as written: it is TeX |
+ * | a last line that starts with `$$` or `\[` (`$$`, `$$x^2$$ is`, `> $$`), or is a lone `$` or `\` | held back until the line ends: only then is it a block formula or a paragraph; a quote or list marker in front stays |
  * | on the last line, an unclosed `\(` or `\[`, or a `$` followed by a backslash (`$\frac{a`) | the line from the opener on is held back, so the formula draws once, typeset, instead of as source first |
  *
  * KaTeX completion is off (plan D6: `$$ … $$` is a math block of its own, and
@@ -202,7 +202,19 @@ function openFormulaStart(line: string): number {
   return -1;
 }
 
-const FORMULA_LINE_RE = /^ {0,3}(?:\$\$|\\\[)/;
+// Quote and list markers a formula line may sit behind (`> $$`, `- \[`).
+const CONTAINER = String.raw`(?:[ \t]*(?:>[ \t]?|(?:[-*+]|\d{1,9}[.)])[ \t]+))*`;
+// A line that starts a block formula, or a lone `$` or `\` that may become one.
+const FORMULA_LINE_RE = new RegExp(`^(${CONTAINER}) {0,3}(?:\\$\\$|\\\\\\[)`);
+const LONE_FORMULA_RE = new RegExp(`^(${CONTAINER})[ \\t]*[$\\\\][ \\t]*$`);
+const OPENER_RE = new RegExp(`(?:^|\\n)${CONTAINER} {0,3}(?:\\$\\$|\\\\\\[)`);
+
+/** A block formula that has not closed, at the top level or in a quote or list. */
+function openFormula(raw: string): boolean {
+  if (unclosedMathBlock(raw)) return true;
+  if (!OPENER_RE.test(raw)) return false;
+  return (raw.match(/\$\$/g) ?? []).length % 2 === 1 || raw.lastIndexOf("\\[") > raw.lastIndexOf("\\]");
+}
 
 const holdOpenFormula: RemendHandler = {
   name: "bc-hold-open-formula",
@@ -233,14 +245,12 @@ const OPTIONS = {
 export function repairTail(raw: string): string {
   // A line that starts with `$$` or `\[` is a block formula if the line ends
   // with the opener or the closer, and a paragraph if text follows the closer:
-  // it is held until the line ends and it is known which.
+  // it is held until the line ends and it is known which. So is a lone `$` or
+  // `\`. A quote or list marker in front stays.
   const start = lastLineStart(raw);
-  if (FORMULA_LINE_RE.test(raw.slice(start)) && !isWithinCodeBlock(raw, start)) return raw.slice(0, start);
-  if (unclosedMathBlock(raw)) {
-    // Half a closer (`$`, `\`) on its own line is held back, as before the formula closes.
-    const text = raw.replace(/[ \t]+$/, "");
-    const start = lastLineStart(text);
-    return start > 0 && /^[ \t]*[$\\][ \t]*$/.test(text.slice(start)) ? text.slice(0, start) : text;
-  }
+  const line = raw.slice(start);
+  const held = FORMULA_LINE_RE.exec(line) ?? LONE_FORMULA_RE.exec(line);
+  if (held && !isWithinCodeBlock(raw, start)) return raw.slice(0, start + (held[1] ?? "").length);
+  if (openFormula(raw)) return raw.replace(/[ \t]+$/, "");
   return remend(raw, OPTIONS);
 }

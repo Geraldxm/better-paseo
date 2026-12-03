@@ -74,8 +74,14 @@ const LITERAL_OPTIONS: MarkedOptions = {
 const STREAM_LEXER_OPTIONS = { ...LEXER_OPTIONS, bcMathStream: true } as MarkedOptions;
 const STREAM_LITERAL_OPTIONS = { ...LITERAL_OPTIONS, bcMathStream: true } as MarkedOptions;
 
-/** A block opener at a line start: only then does streaming change the lex. */
-const MATH_OPENER_RE = /(?:^|\n) {0,3}(?:\$\$|\\\[)/;
+/**
+ * Streaming changes the lex only where a block formula can open: anywhere a
+ * `$$` or `\[` appears, at the top level or behind a quote or list marker.
+ * Text without one keeps the cache entries of a finished reply.
+ */
+function mayOpenFormula(text: string): boolean {
+  return text.includes("$$") || text.includes("\\[");
+}
 
 function optionsFor(codex: boolean, stream: boolean): MarkedOptions {
   if (stream) return codex ? STREAM_LEXER_OPTIONS : STREAM_LITERAL_OPTIONS;
@@ -87,7 +93,7 @@ function optionsFor(codex: boolean, stream: boolean): MarkedOptions {
  * `stream`: the text is a reply that is still being written.
  */
 export function lexBlockTokens(markdown: string, codex = true, stream = false): Token[] {
-  return new Lexer(optionsFor(codex, stream && MATH_OPENER_RE.test(markdown))).blockTokens(markdown);
+  return new Lexer(optionsFor(codex, stream && mayOpenFormula(markdown))).blockTokens(markdown);
 }
 
 const LRU_LIMIT = 500;
@@ -110,7 +116,7 @@ const tails = new Map<string, Token[]>();
  */
 export function lexBlock(raw: string, open = false, codex = true): Token[] {
   // Only an open tail with a block formula opener lexes differently while streaming.
-  const stream = open && MATH_OPENER_RE.test(raw);
+  const stream = open && mayOpenFormula(raw);
   const key = (codex ? "1" : "0") + (stream ? "s" : "") + raw;
   const options = optionsFor(codex, stream);
   const hit = lru.get(key);

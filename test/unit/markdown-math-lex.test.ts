@@ -253,3 +253,29 @@ describe("emphasis masking around code", () => {
     expect(maskInlineMath("*a ++x*y++ b*", "*a \\(x*y\\) b*")).toBe("*a ++aaa++ b*");
   });
 });
+
+describe("formulas streaming inside quotes and lists", () => {
+  const inner = (markdown: string, open: boolean) => {
+    const container = lexBlock(markdown, open).find((token) => token.type === "blockquote" || token.type === "list")!;
+    const tokens = container.type === "list" ? (container as Tokens.List).items[0]!.tokens : (container as Tokens.Blockquote).tokens;
+    return tokens.filter((token) => token.type !== "space").map((token) => token.type);
+  };
+
+  it("keeps an unclosed formula a math block while it streams", () => {
+    expect(inner("> $$\n> x_1\n>\n> **y**", true)).toEqual(["math"]);
+    expect(inner("> \\[\n> x_1", true)).toEqual(["math"]);
+    expect(inner("- $$\n  x_1\n\n  **y**", true)).toEqual(["math"]);
+    expect(inner("1. \\[\n   x_1", true)).toEqual(["math"]);
+  });
+
+  it("and text in a finished reply, like at the top level", () => {
+    expect(inner("> $$\n> x_1\n>\n> **y**", false)).toEqual(["paragraph", "paragraph"]);
+    expect(inner("- $$\n  x_1\n\n  **y**", false)).toEqual(["paragraph", "paragraph"]);
+  });
+
+  it("splits the same way through the block splitter", () => {
+    const blocks = splitBlocks("Intro\n\n> $$\n> x_1\n>\n> **y**", undefined, true, true);
+    expect(blocks).toHaveLength(2);
+    expect(inner(blocks[1]!, true)).toEqual(["math"]);
+  });
+});

@@ -118,6 +118,31 @@ describe("streaming formulas", () => {
     expect(repairTail("```\n$$x")).toBe("```\n$$x");
   });
 
+  it("holds formula lines in quotes and lists too, keeping the marker", () => {
+    expect(repairTail("> $")).toBe("> ");
+    expect(repairTail("> $$")).toBe("> ");
+    expect(repairTail("> \\[")).toBe("> ");
+    expect(repairTail("- $$x$$ t")).toBe("- ");
+    expect(repairTail("1. \\")).toBe("1. ");
+    // An open formula in a quote is TeX: remend keeps its hands off (`[` of `\[`, a lone `_`).
+    expect(repairTail("> \\[\n> x_1")).toBe("> \\[\n> x_1");
+    expect(repairTail("> $$\n> a_")).toBe("> $$\n> a_");
+  });
+
+  it("keeps what is inside a quote or list a formula from the end of its opening line", () => {
+    for (const text of ["> $$\n> x_1\n> $$\n\nafter", "> \\[\n> a\n> \\]\n", "1. \\[\n   x\n   \\]"]) {
+      const inner: string[] = [];
+      for (let at = 1; at <= text.length; at++) {
+        const blocks = splitBlocks(text.slice(0, at), createBlockCache(), true, true);
+        const container = lexBlock(repairTail(blocks[0]!), blocks.length === 1)[0] as { tokens?: { type: string }[]; items?: { tokens: { type: string }[] }[] } | undefined;
+        const kids = container?.items ? container.items[0]?.tokens : container?.tokens;
+        const kind = kids?.find((token) => token.type !== "space")?.type;
+        if (kind !== undefined && inner[inner.length - 1] !== kind) inner.push(kind);
+      }
+      expect(inner, text).toEqual(["math"]);
+    }
+  });
+
   it("holds an inline formula being written from its opener, but never a price", () => {
     expect(repairTail("由 \\(a+")).toBe("由");
     expect(repairTail("由 $\\mathbb{E}[")).toBe("由");
