@@ -858,6 +858,35 @@ function tableStreaming(): Fixture {
   });
 }
 
+function mathStreaming(): Fixture {
+  const b = new Builder("math-streaming");
+  b.user("Explain the expectation and the norm, with formulas, a table and some code.");
+  b.wait(200);
+  const parts = [
+    "## Formulas **in bold $a$** and [a link $b$](https://example.com)\n\n",
+    "Inline: let $x^2+y^2=1$, the expectation $\\mathbb{E}[X]$ over $\\mathbb{R}$, ",
+    "a norm $\\lVert x\\rVert_2 \\le \\|y\\|$ and the alias \\(a+b\\).\n",
+    "Prices stay text: $20 to $30, costs $5. Escaped: \\$100. Code: `echo $HOME $x$`\n\n",
+    "$$\n\\begin{aligned} f(x) &= x^2 + 1 \\\\ g(x) &= \\frac{1}{x+1} \\end{aligned}\n$$\n\n",
+    "\\[\nA=\\begin{pmatrix}1&2\\\\3&4\\end{pmatrix},\\quad |x|=\\begin{cases}x & x\\ge 0\\\\ -x & x<0\\end{cases}\n\\]\n\n",
+    "$$x^2$$ is followed by text, and the next paragraph stands on its own.\n\n",
+    "| Quantity | Value |\n| --- | --- |\n| $\\alpha$ | $\\sum_{i=1}^n i$ |\n\n",
+    "- item $x_1$\n  1. sub-item $$y$$\n\n> quoted $w$\n\n",
+    "Malformed: $\\frac{a$ and $$\\begin{pmatrix}1$$\n\n",
+    "```tex\n$$ inside a fence $x$ stays code $$\n```\n\n",
+    "Done.",
+  ];
+  for (const part of parts) {
+    b.stream("assistant_message", part, "chars");
+    b.wait(int(b.rng, 40, 160));
+  }
+  return b.finish({
+    name: "math-streaming",
+    description: "A reply mixing inline ($, \\(\\)) and display ($$, \\[\\]) formulas with bold, links, a table, lists, a quote, prices, inline code, a fence and malformed TeX, streamed a few characters at a time.",
+    scenario: "Formula recognition while a reply streams: open $$ and \\[ blocks, inline formulas closing mid-line, and no block changing kind (math rendering, plan_final.md).",
+  });
+}
+
 type EditOp = { at: number; remove: number; add: string[] };
 
 function diffLarge(): Fixture {
@@ -1179,6 +1208,7 @@ const FIXTURES: Array<[string, () => Fixture]> = [
   ["markdown-long", markdownLong],
   ["codeblock-streaming", codeblockStreaming],
   ["table-streaming", tableStreaming],
+  ["math-streaming", mathStreaming],
   ["diff-large", diffLarge],
   ["history-100", history100],
   ["tool-expanded-streaming", toolExpandedStreaming],

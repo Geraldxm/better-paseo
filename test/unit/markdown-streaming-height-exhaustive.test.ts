@@ -7,9 +7,11 @@ import { sweepTexts } from "./helpers/stream-texts";
 
 const texts = sweepTexts();
 
+/** What `MarkdownView` draws while the reply streams: split and lexed as streaming, the tail repaired. */
 function drawn(prefix: string, cache: ReturnType<typeof createBlockCache>): Token[][] {
-  const blocks = splitBlocks(prefix, cache);
-  return blocks.map((raw, index) => lexBlock(index === blocks.length - 1 ? repairTail(raw) : raw));
+  const blocks = splitBlocks(prefix, cache, true, true);
+  const last = blocks.length - 1;
+  return blocks.map((raw, index) => lexBlock(index === last ? repairTail(raw) : raw, index === last));
 }
 
 /** Rows a code block draws, as `SyntaxHighlightBlock` counts them. */
