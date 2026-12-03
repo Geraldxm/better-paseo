@@ -171,6 +171,14 @@ describe("formula tokens", () => {
     expect(runs("$a_1 * b_2$ and *em*")).toBe("<a_1 * b_2> and em(em)");
   });
 
+  it("emphasis never pairs with a `*` inside a backslash-delimited formula", () => {
+    // marked masks escaped punctuation (`\(` -> `++`) before the hook sees the text.
+    expect(runs("*a \\(x*y\\) b*")).toBe("em(a <x*y> b)");
+    expect(runs("*a \\[x*y\\] b*")).toBe("em(a <x*y> b)");
+    expect(runs("**b \\(x*y\\) c** and _d \\(a_1\\) e_")).toBe("strong(b <x*y> c) and em(d <a_1> e)");
+    expect(runs("*a \\(x*y\\) $u*v$ b*")).toBe("em(a <x*y> <u*v> b)");
+  });
+
   it("U18: escaped dollars are literal", () => {
     expect(found("\\$5 和 \\$6")).toEqual([]);
     expect(runs("\\$5 和 \\$6")).toBe("$5 和 $6");
@@ -236,5 +244,12 @@ describe("block formula starts", () => {
       expect(lexBlock("the value is $$x^2$$\nnext", open).map((token) => token.type)).toEqual(["paragraph"]);
       expect(lexBlock("a\n$$\nx\n$$", open).map((token) => token.type)).toEqual(["paragraph", "math"]);
     }
+  });
+});
+
+describe("emphasis masking around code", () => {
+  it("does not mask from inside a code span", () => {
+    expect(maskInlineMath("*a [aaaa] b*", "*a `\\(x` b*")).toBe("*a [aaaa] b*");
+    expect(maskInlineMath("*a ++x*y++ b*", "*a \\(x*y\\) b*")).toBe("*a ++aaa++ b*");
   });
 });

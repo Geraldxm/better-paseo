@@ -10,7 +10,10 @@ import { Lexer, type MarkedOptions, type Token, type TokenizerThis } from "../..
 import { perfCount, perfOn } from "../../debug/perf";
 import { insightStart, insightTokenizer } from "./insight";
 import { codexBlockStart, codexBlockTokenizer, codexInlineStart, codexInlineTokenizer } from "./codex";
-import { inlineMathStart, inlineMathTokenizer, mathBlockStart, mathBlockTokenizer, mathHooks } from "./math/tokens";
+import { inlineMathStart, inlineMathTokenizer, mathBlockStart, mathBlockTokenizer, mathHooks, trackInlineSource } from "./math/tokens";
+
+// Formula masking for emphasis reads each run as written (`math/tokens.ts`).
+trackInlineSource(Lexer);
 
 /** Block formulas (`$$`, `\[`) and inline ones: `math/tokens.ts`. */
 export type { InlineMathToken, MathToken } from "./math/tokens";

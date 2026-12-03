@@ -102,10 +102,35 @@ export function inlineMathTokenizer(src: string): Token | undefined {
   return token as unknown as Token;
 }
 
+/** The run of inline Markdown a lexer is reading, as written. */
+type SourceHolder = { bcInlineSource?: string };
+
+/**
+ * Makes every lexer remember the run of inline Markdown it is reading, for
+ * `mathHooks`: marked hands the hook a copy with escaped punctuation masked,
+ * where `\(` is no longer a delimiter. Runs nest (a `strong` lexes its text
+ * inside its parent's run), so the previous run is put back after each.
+ */
+export function trackInlineSource(lexer: { prototype: object }): void {
+  const proto = lexer.prototype as { inlineTokens: (src: string, tokens?: Token[]) => Token[]; bcTracked?: boolean };
+  if (proto.bcTracked) return;
+  const inlineTokens = proto.inlineTokens;
+  proto.inlineTokens = function track(this: SourceHolder, src: string, tokens?: Token[]) {
+    const previous = this.bcInlineSource;
+    this.bcInlineSource = src;
+    try {
+      return inlineTokens.call(this, src, tokens);
+    } finally {
+      this.bcInlineSource = previous;
+    }
+  };
+  proto.bcTracked = true;
+}
+
 /** marked's hook: the inside of a formula takes no part in `*` / `_` pairing. */
 export const mathHooks = {
-  emStrongMask(src: string): string {
-    return maskInlineMath(src);
+  emStrongMask(this: { lexer?: SourceHolder }, src: string): string {
+    return maskInlineMath(src, this.lexer?.bcInlineSource);
   },
 } as unknown as MarkedOptions["hooks"];
 

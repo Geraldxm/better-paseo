@@ -120,18 +120,24 @@ export function inlineMathStart(src: string): number | undefined {
 }
 
 /**
- * `src` with the inside of every formula replaced by `a`s of the same length,
- * for marked's `emStrongMask` hook: a `*` or `_` inside a formula
- * (`$a_1 * b_2$`) never pairs with one outside it. Code spans arrive already
- * masked by marked.
+ * `masked` with the inside of every formula replaced by `a`s of the same
+ * length, for marked's `emStrongMask` hook: a `*` or `_` inside a formula
+ * (`$a_1 * b_2$`, `\(x*y\)`) never pairs with one outside it. Formulas are
+ * found in `raw`, the run as written: marked has already masked escaped
+ * punctuation in `masked` (`\(` reads `++`), always keeping its length, and
+ * code spans too.
  */
-export function maskInlineMath(src: string): string {
+export function maskInlineMath(masked: string, raw = masked): string {
+  if (raw.length !== masked.length) raw = masked;
   let out = "";
   let copied = 0;
-  for (let index = 0; index < src.length; index++) {
-    const code = src.charCodeAt(index);
+  for (let index = 0; index < raw.length; index++) {
+    const code = raw.charCodeAt(index);
     if (code !== DOLLAR && code !== BACKSLASH) continue;
-    const match = scanInlineMath(src, index);
+    // Inside a code span or link marked masked, nothing opens; an escape's `+` is fine.
+    const seen = masked.charCodeAt(index);
+    if (seen !== code && seen !== 43) continue;
+    const match = scanInlineMath(raw, index);
     if (match === "$$") { index++; continue; }
     if (match === null) {
       // A backslash escapes the next character.
@@ -142,9 +148,9 @@ export function maskInlineMath(src: string): string {
     const edge = code === DOLLAR && !match.display ? 1 : 2;
     const innerStart = index + edge;
     const innerEnd = index + match.length - edge;
-    out += src.slice(copied, innerStart) + "a".repeat(innerEnd - innerStart);
+    out += masked.slice(copied, innerStart) + "a".repeat(innerEnd - innerStart);
     copied = innerEnd;
     index += match.length - 1;
   }
-  return copied === 0 ? src : out + src.slice(copied);
+  return copied === 0 ? masked : out + masked.slice(copied);
 }
