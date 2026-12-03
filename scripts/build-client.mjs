@@ -379,6 +379,13 @@ export function collectNotices(root, inputs) {
 /** The grammar and theme licenses, kept in the repository (`scripts/highlight-notices.mjs` writes them). */
 export const GRAMMAR_NOTICES = "licenses/highlight-grammars-themes.txt";
 
+/**
+ * KaTeX's license (`tools/vendor-katex` writes it). KaTeX is generated server
+ * source (`server/katex-assets.ts`), not a package the bundles name, and the
+ * plugin server hands it to web clients.
+ */
+export const KATEX_NOTICES = "licenses/katex.txt";
+
 /** Every `<name>.json` a notice file's `Files:` lines cover. */
 export function coveredFiles(text) {
   const files = new Set();
@@ -432,6 +439,7 @@ export async function buildHighlightDependencies(root = ROOT, extraInputs = []) 
     "Third-party code bundled into this installation of Better Paseo.",
     ...collectNotices(root, [...inputs, ...extraInputs]),
     grammarNotices,
+    readFileSync(path.join(root, KATEX_NOTICES), "utf8").trim(),
   ].join("\n\n");
   return { code, notices, inputs, assets };
 }

@@ -27,12 +27,17 @@ const pkg = JSON.parse(readFileSync(path.join(katexDir, "package.json"), "utf8")
 const out = path.resolve(here, "../../server/katex-assets.ts");
 const versionOut = path.resolve(here, "../../shared/katex-version.ts");
 
-const code = readFileSync(path.join(katexDir, "dist/katex.min.js"), "utf8").replace(/\n\/\/# sourceMappingURL=.*$/, "").trim();
+const licenseText = readFileSync(path.join(katexDir, "LICENSE"), "utf8").trim();
+// KaTeX's MIT notice travels with every copy a client receives: the code and
+// the stylesheet the RPC hands out each start with it, and the install's
+// THIRD-PARTY-NOTICES.txt includes it (`licenses/katex.txt`).
+const notice = `/*! KaTeX ${pkg.version} (https://katex.org)\n${licenseText.replace(/\*\//g, "* /")}\n*/\n`;
+const code = notice + readFileSync(path.join(katexDir, "dist/katex.min.js"), "utf8").replace(/\n\/\/# sourceMappingURL=.*$/, "").trim();
 const fontsDir = path.join(katexDir, "dist/fonts");
 const woff2 = new Set(readdirSync(fontsDir).filter((file) => file.endsWith(".woff2")));
 
 let inlined = 0;
-const css = readFileSync(path.join(katexDir, "dist/katex.min.css"), "utf8").replace(
+const css = notice + readFileSync(path.join(katexDir, "dist/katex.min.css"), "utf8").replace(
   /src:url\(fonts\/([^)]+?\.woff2)\) format\("woff2"\)(?:,url\([^)]+\) format\("[^"]+"\))*/g,
   (_match, file) => {
     if (!woff2.has(file)) throw new Error(`vendor-katex: ${file} is not in dist/fonts`);
@@ -64,7 +69,7 @@ function asciiString(value) {
   return JSON.stringify(value).replace(/[\u007f-￿]/g, (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`);
 }
 
-const license = readFileSync(path.join(katexDir, "LICENSE"), "utf8").trim().split("\n").map((line) => ` * ${line}`.trimEnd());
+const license = licenseText.split("\n").map((line) => ` * ${line}`.trimEnd());
 
 const file = [
   "/**",
@@ -96,6 +101,15 @@ const file = [
 
 if (/[^\x00-\x7f]/.test(file)) throw new Error("vendor-katex: the generated file is not ASCII");
 writeFileSync(out, file);
+// For the install's THIRD-PARTY-NOTICES.txt (`scripts/build-client.mjs`): no
+// package input names KaTeX, since it ships as this generated source.
+writeFileSync(path.resolve(here, "../../licenses/katex.txt"), [
+  `KaTeX ${pkg.version}`,
+  "Shipped as server/katex-assets.ts (code, stylesheet and fonts), served to web clients by the math.katex RPC.",
+  "",
+  licenseText,
+  "",
+].join("\n"));
 // The client's cache key, without the assets: a plugin update that changes
 // KaTeX makes a web client fetch it again instead of keeping the old copy.
 writeFileSync(versionOut, [

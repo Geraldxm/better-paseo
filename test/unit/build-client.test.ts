@@ -55,6 +55,13 @@ describe("install build", () => {
     for (const name of ["@shikijs/core@", "@shikijs/langs@", "@shikijs/themes@", "remend@", "tm-grammars@", "tm-themes@"]) {
       expect(highlight.notices).toContain(name);
     }
+    // KaTeX ships as generated server source (`server/katex-assets.ts`) that the
+    // plugin hands to web clients, so no package input names it: its notice is added.
+    const { KATEX_VERSION } = await import("../../shared/katex-version");
+    expect(highlight.notices).toContain(`KaTeX ${KATEX_VERSION.split("+")[0]}`);
+    expect(highlight.notices).toContain("Copyright (c) 2013-2020 Khan Academy and other contributors");
+    expect(highlight.notices).toContain("Permission is hereby granted, free of charge");
+    expect(install.files.get("THIRD-PARTY-NOTICES.txt")).toBe(highlight.notices);
     const covered = coveredFiles(highlight.notices);
     for (const name of [...highlight.assets.grammars, ...highlight.assets.themes]) expect(covered.has(`${name}.json`)).toBe(true);
     expect(highlight.assets.themes).toEqual(["github-dark-default", "github-light-default"]);

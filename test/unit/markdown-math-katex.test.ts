@@ -33,6 +33,17 @@ describe("the vendored KaTeX", () => {
     expect(KATEX_ASSETS.css).toContain("KaTeX_Main");
   });
 
+  it("carries KaTeX's MIT notice in the code and the stylesheet a web client receives", () => {
+    for (const asset of [KATEX_ASSETS.code, KATEX_ASSETS.css]) {
+      const head = asset.slice(0, 2000);
+      expect(head.startsWith("/*!")).toBe(true);
+      expect(head).toContain(`KaTeX ${katex.version}`);
+      expect(head).toContain("Copyright (c) 2013-2020 Khan Academy and other contributors");
+      expect(head).toContain("Permission is hereby granted, free of charge");
+      expect(head).toContain("The above copyright notice and this permission notice shall be included");
+    }
+  });
+
   it("is ASCII only", () => {
     const file = readFileSync(path.resolve(__dirname, "../../server/katex-assets.ts"), "utf8");
     expect(/[^\x00-\x7f]/.test(file)).toBe(false);
