@@ -21,6 +21,8 @@ import { InlineFavicon } from "../../inline-favicon";
 
 import { LINK_HREF_ATTRIBUTE, LINK_PANE_ATTRIBUTE } from "../../link-card-model";
 import { dashKey, ensureLinkHoverStyle, linkHoverProps } from "./link-hover";
+import { MathInline } from "../math/math-view";
+import type { InlineMathToken } from "../math/tokens";
 
 export { inlineText } from "./inline-text";
 
@@ -78,6 +80,9 @@ export function renderInline(
         return;
       case "br":
         out.push("\n");
+        return;
+      case "inlineMath":
+        out.push(<MathInline key={key} token={token as unknown as InlineMathToken} context={context} inBold={inBold} />);
         return;
       case "html":
         // HTML is shown as the source the author wrote, never interpreted.

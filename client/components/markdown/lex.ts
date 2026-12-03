@@ -10,7 +10,7 @@ import { Lexer, type MarkedOptions, type Token, type TokenizerThis } from "../..
 import { perfCount, perfOn } from "../../debug/perf";
 import { insightStart, insightTokenizer } from "./insight";
 import { codexBlockStart, codexBlockTokenizer, codexInlineStart, codexInlineTokenizer } from "./codex";
-import { inlineMathStartIndex, inlineMathTokenizer, mathBlockStart, mathBlockTokenizer, mathHooks } from "./math/tokens";
+import { inlineMathStart, inlineMathTokenizer, mathBlockStart, mathBlockTokenizer, mathHooks } from "./math/tokens";
 
 /** Block formulas (`$$`, `\[`) and inline ones: `math/tokens.ts`. */
 export type { InlineMathToken, MathToken } from "./math/tokens";
@@ -51,7 +51,7 @@ export const LEXER_OPTIONS: MarkedOptions = {
     block: [mathBlockTokenizer as never, insightTokenizer, codexBlockTokenizer as never],
     inline: [bareUrlTokenizer as never, inlineMathTokenizer as never, codexInlineTokenizer as never],
     startBlock: [mathBlockStart as never, insightStart, codexBlockStart],
-    startInline: [inlineMathStartIndex, codexInlineStart],
+    startInline: [inlineMathStart, codexInlineStart],
   },
 };
 
@@ -62,7 +62,7 @@ const LITERAL_OPTIONS: MarkedOptions = {
     block: [mathBlockTokenizer as never, insightTokenizer],
     inline: [bareUrlTokenizer as never, inlineMathTokenizer as never],
     startBlock: [mathBlockStart as never, insightStart],
-    startInline: [inlineMathStartIndex],
+    startInline: [inlineMathStart],
   },
 };
 

@@ -23,6 +23,8 @@ import { externalHistoryRows } from "./client/external-history";
 import { embeddedFontsRpc } from "./shared/font-rpc";
 import { markBitmapsRpc } from "./shared/mark-rpc";
 import { setMarkLoader } from "./client/components/marks";
+import { mathKatexRpc } from "./shared/math-rpc";
+import { removeMathStyle, setMathLoader } from "./client/components/markdown/math/runtime";
 import { contributeTasks } from "./client/tasks/contribute";
 import {
   LiveToolCallRenderer,
@@ -68,6 +70,8 @@ export default function contribute(client: PluginClientContext) {
   };
   // Brand marks are read from the daemon by id, batched per tick, as rows draw them.
   setMarkLoader((ids) => client.rpc(markBitmapsRpc, { ids }).then((result) => result.bitmaps));
+  // KaTeX is read from the daemon by a web client the first time a formula draws.
+  setMathLoader(() => client.rpc(mathKatexRpc, {}));
   // Paseo's Ctrl+F cannot reveal rows this plugin draws; this bar can.
   const removeChatFind = followChat(installChatFind);
   // A clicked row, chip or button keeps no focus ring; Tab focus does.
@@ -333,6 +337,8 @@ export default function contribute(client: PluginClientContext) {
     removeTimelineLevelControl();
     removeFonts();
     setMarkLoader(null);
+    setMathLoader(null);
+    removeMathStyle();
     removeFocusRing();
     removeChatFind();
     removeNotificationTransformer();

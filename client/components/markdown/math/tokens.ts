@@ -16,7 +16,10 @@
  * ordinary Markdown.
  */
 import type { MarkedOptions, Token, TokenizerThis } from "../../../vendor/marked";
-import { inlineMathStart, maskInlineMath, scanInlineMath } from "./scan";
+import { maskInlineMath, scanInlineMath } from "./scan";
+
+/** marked's `startInline` for formulas: `scan.ts`. */
+export { inlineMathStart } from "./scan";
 
 export interface MathToken {
   type: "math";
@@ -99,11 +102,6 @@ export function inlineMathTokenizer(src: string): Token | undefined {
   return token as unknown as Token;
 }
 
-export function inlineMathStartIndex(src: string): number | undefined {
-  const index = inlineMathStart(src);
-  return index < 0 ? undefined : index;
-}
-
 /** marked's hook: the inside of a formula takes no part in `*` / `_` pairing. */
 export const mathHooks = {
   emStrongMask(src: string): string {
@@ -111,16 +109,9 @@ export const mathHooks = {
   },
 } as unknown as MarkedOptions["hooks"];
 
-/** The block formula a raw block starts with, if it is one that never closed. */
+/** Whether a raw block starts with a block formula that never closed. */
 export function unclosedMathBlock(raw: string): boolean {
   const body = raw.replace(/^ {0,3}/, "");
-  if (body.startsWith("$$")) {
-    let count = 0;
-    for (let index = 0; index < body.length - 1; index++) {
-      if (body[index] === "$" && body[index + 1] === "$") { count++; index++; }
-    }
-    return count % 2 === 1;
-  }
-  if (body.startsWith("\\[")) return body.indexOf("\\]", 2) < 0;
-  return false;
+  if (body.startsWith("$$")) return (body.match(/\$\$/g) ?? []).length % 2 === 1;
+  return body.startsWith("\\[") && body.indexOf("\\]", 2) < 0;
 }

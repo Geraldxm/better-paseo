@@ -33,6 +33,7 @@ import { blockSelectionText } from "./block-selection";
 import { ToolbarCopyButton } from "../../../ui/toolbar-button";
 import { space } from "../../theme-tokens";
 import { MarkdownProseCard } from "./prose-card";
+import { MathBlock } from "../math/math-view";
 
 export interface BlockOptions {
   /** The first block of the message: a heading there takes no top margin. */
@@ -158,11 +159,8 @@ function renderBlock(
   }
 
   if (generic.type === "math") {
-    // TeX source on the code face (plan D6): readable, and copyable as TeX.
-    const math = generic as unknown as MathToken;
-    return (
-      <MarkdownProse key={key} context={context} {...(codeSurface as object)} style={styles.plain} text={math.text} />
-    );
+    // Typeset on web, TeX source on the code face elsewhere (`math/math-view.tsx`).
+    return <MathBlock key={key} token={generic as unknown as MathToken} context={context} />;
   }
 
   const token = generic as MarkedToken;

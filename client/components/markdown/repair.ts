@@ -191,28 +191,12 @@ const holdPartialFenceClose: RemendHandler = {
  * do not count.
  */
 function openFormulaStart(line: string): number {
-  let inCode = 0;
-  for (let index = 0; index < line.length; index++) {
-    const ch = line[index];
-    if (ch === "`") {
-      let run = 1;
-      while (line[index + run] === "`") run++;
-      inCode = inCode === 0 ? run : inCode === run ? 0 : inCode;
-      index += run - 1;
-      continue;
-    }
-    if (inCode !== 0) continue;
-    if (ch === "\\") {
-      if ((line[index + 1] === "(" || line[index + 1] === "[") && scanInlineMath(line, index) === null) return index;
-      index++;
-      continue;
-    }
-    if (ch === "$" && line[index + 1] === "\\" && scanInlineMath(line, index) === null) return index;
-    if (ch === "$") {
-      const match = scanInlineMath(line, index);
-      if (match !== null && match !== "$$") index += match.length - 1;
-      else if (match === "$$") index++;
-    }
+  const opener = /\\[([]|\$\\/g;
+  for (let match = opener.exec(line); match !== null; match = opener.exec(line)) {
+    const at = match.index;
+    // Escaped, or inside a code span (an odd number of backticks before it).
+    if (line[at - 1] === "\\" || (line.slice(0, at).match(/`/g) ?? []).length % 2 === 1) continue;
+    if (scanInlineMath(line, at) === null) return at;
   }
   return -1;
 }

@@ -95,8 +95,8 @@ describe("scanInlineMath", () => {
   it("finds where a formula could open, skipping escapes", () => {
     expect(inlineMathStart("ab $c")).toBe(3);
     expect(inlineMathStart("ab \\$c \\(d")).toBe(7);
-    expect(inlineMathStart("a \\\\(b")).toBe(-1);
-    expect(inlineMathStart("plain")).toBe(-1);
+    expect(inlineMathStart("a \\\\(b")).toBeUndefined();
+    expect(inlineMathStart("plain")).toBeUndefined();
   });
 
   it("masks the inside of formulas for emphasis pairing, keeping the length", () => {

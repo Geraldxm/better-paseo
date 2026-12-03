@@ -103,10 +103,10 @@ export function scanInlineMath(src: string, at = 0): InlineMathMatch | "$$" | nu
 
 /**
  * Where the next formula could open in `src`, for marked's `startInline`: the
- * first `$`, `\(` or `\[`, or -1. A dollar after a backslash is skipped (it is
- * an escape), and so is the character after any backslash.
+ * first `$`, `\(` or `\[`, or undefined. A dollar after a backslash is skipped
+ * (it is an escape), and so is the character after any backslash.
  */
-export function inlineMathStart(src: string): number {
+export function inlineMathStart(src: string): number | undefined {
   for (let index = 0; index < src.length; index++) {
     const code = src.charCodeAt(index);
     if (code === DOLLAR) return index;
@@ -116,7 +116,7 @@ export function inlineMathStart(src: string): number {
       index++;
     }
   }
-  return -1;
+  return undefined;
 }
 
 /**
@@ -138,11 +138,11 @@ export function maskInlineMath(src: string): string {
       if (code === BACKSLASH) index++;
       continue;
     }
-    const open = code === DOLLAR ? (match.display ? 2 : 1) : 2;
-    const close = open;
-    const innerStart = index + open;
-    const innerEnd = index + match.length - close;
-    out += src.slice(copied, innerStart) + "a".repeat(Math.max(0, innerEnd - innerStart));
+    // Every delimiter is two characters but the single dollar.
+    const edge = code === DOLLAR && !match.display ? 1 : 2;
+    const innerStart = index + edge;
+    const innerEnd = index + match.length - edge;
+    out += src.slice(copied, innerStart) + "a".repeat(innerEnd - innerStart);
     copied = innerEnd;
     index += match.length - 1;
   }

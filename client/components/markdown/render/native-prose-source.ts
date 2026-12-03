@@ -91,6 +91,8 @@ function proseWriter(favicon?: FaviconPolicy) {
       case "text": return token.tokens ? walk(token.tokens, bold) : escapeProse(softBreaks(decodeEntities(token.text)));
       case "escape": return escapeProse(token.text);
       case "br": return "\n";
+      // The native view does not typeset (its `latexMath` is off): the source, as code.
+      case "inlineMath": return code(token.raw);
       case "html": return escapeProse(token.raw);
       case "codespan": return isPathLike(token.text)
         ? link(code(token.text), "path", token.text) : code(token.text);
