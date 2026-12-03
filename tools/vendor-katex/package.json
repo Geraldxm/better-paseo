@@ -1,0 +1,15 @@
+{
+  "name": "bc-vendor-katex",
+  "version": "0.1.0",
+  "private": true,
+  "description": "DEV-ONLY: regenerates server/katex-assets.ts, the KaTeX build the plugin server hands to web clients (math.katex RPC)",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "probe": "node visual-probe.mjs"
+  },
+  "devDependencies": {
+    "katex": "0.19.1"
+  }
+}

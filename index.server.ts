@@ -15,6 +15,8 @@ import { openSystemTerminal } from "./server/open-terminal";
 import { PREFERENCES_SETTINGS, type FileOpenApp } from "./shared/preferences-settings";
 import { homeDirectoryRpc, isHtmlPath, installedEditorsRpc, MISSING_PREFIX, revealPathRpc, type FileOpenErrorKind } from "./shared/file-rpc";
 import { embeddedFontsRpc } from "./shared/font-rpc";
+import { mathKatexRpc } from "./shared/math-rpc";
+import { KATEX_ASSETS } from "./server/katex-assets";
 import { type HighlightLine, type HighlightToken, highlightRpc } from "./shared/highlight-rpc";
 import { imageRpc } from "./shared/image-rpc";
 import { fileStatRpc } from "./shared/file-stat-rpc";
@@ -653,6 +655,9 @@ export default function contribute(server: PluginServerContext) {
 
   // The embedded faces, asked for only by a web reader who picks Inter.
   server.handle(embeddedFontsRpc, async () => ({ faces: [...EMBEDDED_FONTS] }));
+
+  // KaTeX, asked for once by a web client the first time a formula draws.
+  server.handle(mathKatexRpc, async () => ({ ...KATEX_ASSETS }));
 
   // Brand marks by id, asked for by the rows that draw them.
   server.handle(markBitmapsRpc, async ({ ids }) => {
